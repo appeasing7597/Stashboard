@@ -7,6 +7,6 @@
   metadata:
     description: "A dashboard for Stash's front page — continue watching, the day's tag, trending on StashDB, new from your favourites, and Curator's picks when it's installed."
   version: 1.3.0
-  date: 2026-11-13 12:18:43
+  date: 2026-11-13 12:26:21
   path: https://github.com/appeasing7597/stashboard/releases/download/v1.3.0/stashboard-1.3.0.zip
-  sha256: 0e3df3b6038d6675841b2e02360eecf5fc0b54fcdeebf40187a48c6a3896e9cd
+  sha256: c443c51b787c3238650469da97f962cd9689387ca5ce1f339334fa5b16ab13a6
