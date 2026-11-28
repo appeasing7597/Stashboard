@@ -5,3 +5,4 @@ screenshots/
 *.log
 stash-linux
 .cache/
+__pycache__/

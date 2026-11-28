@@ -136,6 +136,20 @@ Also supported: **FansDB**, **PMV Stash** and **JAV Stash**, each with its own r
 by default. Other stash-boxes can't be reached from the browser — Stash only lets a plugin connect
 to the hosts its manifest lists — and are named in the Customise dialog.
 
+### Favourite sync
+
+Stashboard can keep the favourite performers and studios on your stash-boxes in step with Stash.
+**Stash leads**: it covers every stash-box set up in Stash with an API key (not only the four
+above, since this runs on the Stash server).
+
+- **Settings → Tasks → Sync favourites to stash-boxes** compares everything once. Run it first.
+- With the setting **Sync favourites to stash-boxes** on, every change to a performer's or
+  studio's favourite or stash ID is passed on right away.
+- Only performers and studios with a stash ID for that box are touched. For those, a favourite on
+  the box that isn't one in Stash **is removed**. Other favourites on the box stay, and so do the
+  ones of entries you delete from Stash.
+- Stash has no scheduler: if a stash-box was unreachable, run the task again.
+
 ### Curator rows
 
 [Stash Curator](CURATOR.md) is part of Stashboard: its For you is the top 5, its other lanes can
@@ -157,6 +171,7 @@ More in **Settings → Plugins → Stashboard**:
 | **Hide Stash's own front page rows** | off | Show only Stashboard on the front page. |
 | **Hide stash-box scenes you already have** | off | Leave owned scenes out of the StashDB rows instead of marking them. |
 | **Don't contact stash-boxes** | off | Library and Curator rows only; StashDB is never asked for anything. |
+| **Sync favourites to stash-boxes** | off | Pass favourite changes on to your stash-boxes ([Favourite sync](#favourite-sync)). |
 | **Watched from (%)** | 80 | Scenes stopped past this point leave Up next and count as watched. 0 turns it off. |
 | **Stash-box cache (hours)** | 6 | How long StashDB rows are kept before asking again; 0 turns the cache off. |
 | **Radar decision after (days)** | 30 | When a radar row asks "favourite or off the radar?" (or after three of their scenes watched). |
@@ -206,6 +221,7 @@ plugin/stashboard.yml       Stashboard's part of the manifest: files, CSP for th
 plugin/stashboard-core.js   pure logic: rows, layouts, queries, seeds, cache, texts — tested in Node
 plugin/stashboard.js        the React UI and the talking (Stash GraphQL, stash-boxes, Curator)
 plugin/stashboard.css       styles
+plugin/stashboard_favorites.py  the favourite sync (Stash task and hook)
 curator/                    Stash Curator, unchanged (git subtree) — see CURATOR.md
 curator-adapter/            what Stashboard changes about it: plugin id, launcher, binaries lock
 scripts/build.js            the deterministic zip and index.yml

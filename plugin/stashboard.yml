@@ -39,7 +39,29 @@ settings:
     displayName: Radar decision after (days)
     description: After this many days on your radar (or three of the performer's scenes watched), the radar row asks whether they're a favourite. 1 to 365, default 30.
     type: NUMBER
+  syncFavorites:
+    displayName: Sync favourites to stash-boxes
+    description: When you favourite or unfavourite a performer or studio, do the same on every stash-box set up in Stash with an API key. Stash leads. Off by default. The task "Sync favourites to stash-boxes" compares everything at once.
+    type: BOOLEAN
   cacheHours:
     displayName: Stash-box cache (hours)
     description: How long rows from StashDB and other stash-boxes are kept before asking again, 0 to 168. Default 6. Refresh on the dashboard always asks again.
     type: NUMBER
+
+# Stashboard's own tasks and hooks (stashboard_favorites.py); the build
+# appends them to Curator's.
+tasks:
+  - name: Sync favourites to stash-boxes
+    description: Makes the favourite performers and studios on your stash-boxes match Stash, for everyone Stash has a stash ID for. Also removes favourites there that aren't favourites in Stash.
+    execArgs:
+      - favorites-sync
+hooks:
+  - name: Sync changed favourite
+    description: Only with the "Sync favourites to stash-boxes" setting on.
+    triggeredBy:
+      - Performer.Create.Post
+      - Performer.Update.Post
+      - Studio.Create.Post
+      - Studio.Update.Post
+    execArgs:
+      - favorites-hook

@@ -30,6 +30,7 @@ const FILES = [
   ["stashboard-core.js", "plugin/stashboard-core.js"],
   ["stashboard.js", "plugin/stashboard.js"],
   ["stashboard.css", "plugin/stashboard.css"],
+  ["stashboard_favorites.py", "plugin/stashboard_favorites.py"],
   ["LICENSE", "LICENSE"]
 ];
 

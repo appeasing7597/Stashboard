@@ -79,7 +79,7 @@ test("rows of a missing source stay in the saved layout but aren't shown, and re
 });
 
 test("settings fall back to defaults and clamp numbers", () => {
-  assert.deepEqual(c.readSettings(undefined), { hideNativeRows: false, disableExternal: false, hideOwned: false, cacheHours: 6, radarDecisionDays: 30, watchedPercent: 80, layout: null });
+  assert.deepEqual(c.readSettings(undefined), { hideNativeRows: false, disableExternal: false, hideOwned: false, syncFavorites: false, cacheHours: 6, radarDecisionDays: 30, watchedPercent: 80, layout: null });
   assert.equal(c.readSettings({ radarDecisionDays: 0 }).radarDecisionDays, 1);
   const s = c.readSettings({ hideOwned: true, cacheHours: 500, modules: "[{\"id\":\"spotlight\",\"on\":true}]" });
   assert.equal(s.hideOwned, true);

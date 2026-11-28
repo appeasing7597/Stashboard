@@ -123,7 +123,7 @@ function listUnder(block, name) {
 }
 
 // Stashboard's manifest (plugin/stashboard.yml: name, version, its UI and
-// settings) with Curator's backend: exec through Stashboard's launcher, its
+// settings, tasks and hooks) with Curator's backend: exec through Stashboard's launcher, its
 // interface, UI files, settings, tasks and hooks.
 function mergedManifest(stashboardYml) {
   const own = yamlBlocks(stashboardYml);
@@ -159,9 +159,9 @@ function mergedManifest(stashboardYml) {
     "",
     settings.join("\n"),
     "",
-    theirs.tasks.join("\n"),
+    [...theirs.tasks, ...own.tasks.slice(1)].join("\n"),
     "",
-    theirs.hooks.join("\n"),
+    [...theirs.hooks, ...own.hooks.slice(1)].join("\n"),
     ""
   ];
   return Buffer.from(out.join("\n"), "utf8");

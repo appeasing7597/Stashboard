@@ -6,7 +6,8 @@ stashboard.yml). Once per install it looks for the data of a separately
 installed Stash Curator plugin and copies it into Stashboard's own data
 directory, so the model, history and answers carry over. Then it hands
 over to Curator's own launcher (launcher.py, shipped unchanged), which
-execs the curator-core binary for this platform.
+execs the curator-core binary for this platform. Stashboard's own
+favourite sync (modes favorites-*) stays in Python: stashboard_favorites.py.
 
 Like Curator's launcher it runs with `-S` and imports only os and sys on
 the common path: a marker file ends the search after the first run.
@@ -76,6 +77,12 @@ def main():
         # Never block Curator over this; it starts with its own data then.
         sys.stderr.write(f"stashboard: couldn't take over old Curator data: {error}\n")
     sys.path.insert(0, PLUGIN_DIR)
+    mode = sys.argv[2] if len(sys.argv) > 2 else ""
+    if mode.startswith("favorites-"):
+        import stashboard_favorites
+
+        stashboard_favorites.main(mode)
+        return
     import launcher
 
     launcher.main()

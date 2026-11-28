@@ -279,6 +279,7 @@
       hideNativeRows: m.hideNativeRows === true,
       disableExternal: m.disableExternal === true,
       hideOwned: m.hideOwned === true,
+      syncFavorites: m.syncFavorites === true,
       cacheHours: clampNumber(m.cacheHours, 6, 0, 168),
       radarDecisionDays: Math.round(clampNumber(m.radarDecisionDays, 30, 1, 365)),
       watchedPercent: Math.round(clampNumber(m.watchedPercent, 80, 0, 98)),
