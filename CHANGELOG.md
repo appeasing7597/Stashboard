@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.2.0 — 2026-11-28
+
+### Added
+
+- **Favourite sync to your stash-boxes.** Stash leads: the favourite performers and studios there
+  are mirrored to every stash-box set up in Stash with an API key.
+  - The task **Sync favourites to stash-boxes** compares everything at once.
+  - With the new setting **Sync favourites to stash-boxes** (off by default), every change to a
+    favourite or stash ID is passed on right away.
+  - Only entries with a stash ID for that box are touched. For those, a favourite on the box that
+    isn't one in Stash **is removed**, so set your favourites in Stash before the first run.
+
 ## 3.1.0 — 2026-11-13
 
 ### Added
