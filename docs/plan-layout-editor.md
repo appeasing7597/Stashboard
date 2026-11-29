@@ -49,6 +49,13 @@ ziehen, je Box Anzahl, Tab und Entfernen, dazu „+ Box hinzufügen“ mit Katal
 
 Branch `feature/layout-editor` (enthält den Tooltip). Release 4.0.0 erst nach Freigabe.
 
+## Entscheidungen
+Bedienung per Drag&Drop; Höhe folgt aus Breite und Anzahl; **derselbe Typ darf mehrfach mit
+eigenem Filter** (Tag, Studio, Performer) vorkommen, jede Box mit eigenem Titel. Mehrfach
+möglich ist jeder Typ, der sich filtern lässt.
+
 ## Später möglich, nicht enthalten
-Derselbe Typ mehrfach mit eigenen Filtern (Tag, Studio, Performer), freie Höhe,
-mehrere eigene Tabs.
+Freie Höhe, mehrere eigene Tabs.
+
+## Stand
+Schritte 1–6 umgesetzt; e2e gegen Stash 0.31.1 grün (latest_develop läuft in der CI).

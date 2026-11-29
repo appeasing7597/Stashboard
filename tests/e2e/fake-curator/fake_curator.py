@@ -13,6 +13,7 @@ LANES = {
     "for_you": ["30", "29", "28", "5", "11"],
     "best_bets": ["7", "2"],
     "revisit": ["4", "8"],
+    "new_arrivals": ["26", "27"],
 }
 
 
@@ -72,6 +73,9 @@ def answer(args):
     operation = args.get("operation")
     state = load_state()
     if operation == "get_slate":
+        if args.get("lane") == "new_arrivals":
+            state["slate_args"] = {k: args.get(k) for k in ("include_tags", "studio_ids", "performer_ids")}
+            save_state(state)
         ids = LANES.get(args.get("lane"), [])[: int(args.get("count") or 20)]
         return {"lane": args.get("lane"), "items": [{"scene_id": i} for i in ids], "has_more": False}
     if operation == "get_performer_hunt":
@@ -90,6 +94,13 @@ def answer(args):
         state["ready"] = True
         save_state(state)
         return {"started": True}
+    if operation == "get_recommendation_history":
+        items = [{"scene_id": i, "lane": "best_bets", "shown_at_ms": 1760000000000} for i in ["7", "7", "2"]]
+        return {"items": items, "total": len(items)}
+    if operation == "get_similar" and args.get("entity_type") == "performer":
+        return {"entity_type": "performer", "items": [{"entity_id": i, "similarity": 0.8} for i in ["3", "2", "1"]]}
+    if operation == "get_external_similar" and args.get("entity_type") == "performer":
+        return {"ready": True, "items": [dict(f, entity_type="performer") for f in FACES[:3]]}
     if operation == "get_similar":
         return {"entity_type": "scene", "items": [{"entity_id": i, "similarity": 0.8} for i in ["9", "10", "13"]]}
     if operation == "get_external_similar":

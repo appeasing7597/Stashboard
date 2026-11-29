@@ -4,8 +4,22 @@
 
 ### Added
 
-- Hovering (or focusing) the heading of a Curator module on the front page, such as **Best bets**,
-  shows what it's about.
+- **The page is yours.** **⚙ Customise** edits it in place: drag boxes to move them (also onto the
+  other tab), drag their edges to change the width, choose how many entries they show, add and
+  remove them. Any box can be on Home or Discover.
+- **Boxes with their own filter and title.** Narrow a box to a tag, studio or performer (as far as
+  its kind allows) and add that kind as often as you like.
+- **New boxes:** Curator's **New arrivals**, **Similar performers** from your library and from
+  StashDB, and **Recently recommended**.
+- The **Discover banner** can be moved, resized and taken off.
+- Hovering (or focusing) a box's heading, such as **Best bets**, shows what it's about.
+
+### Changed
+
+- The customise dialog is gone. A saved layout is taken over and looks as before.
+- Boxes are exactly as wide as chosen; only those sharing a line with one that has nothing to show
+  grow to fill it.
+- **Up next** counts all its scenes (4 by default), those to continue and the new ones.
 
 ## 3.2.0 — 2026-11-28
 

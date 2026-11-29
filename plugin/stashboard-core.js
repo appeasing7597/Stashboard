@@ -405,18 +405,15 @@
     return layout;
   }
 
-  // The ids of the modules that should grow: those sharing a line with
-  // one that turned out to have nothing to show (`empty`, a Set of ids).
+  // The ids of the modules that should grow: of the lines the grid shows,
+  // those holding a module whose own line has one with nothing to show
+  // (`empty`, a Set of ids).
   function growingIds(entries, empty) {
-    const grow = new Set();
-    const lines = packLines(entries.filter((e) => !empty.has(e.id)));
-    const at = new Map(entries.map((e, i) => [e.id, i]));
-    lines.forEach((line, i) => {
-      const from = i === 0 ? 0 : at.get(line[0].id);
-      const to = i + 1 < lines.length ? at.get(lines[i + 1][0].id) : entries.length;
-      if (entries.slice(from, to).some((e) => empty.has(e.id))) line.forEach((e) => grow.add(e.id));
-    });
-    return grow;
+    const affected = new Set(packLines(entries)
+      .filter((line) => line.some((e) => empty.has(e.id)))
+      .flatMap((line) => line.map((e) => e.id)));
+    const shown = packLines(entries.filter((e) => !empty.has(e.id)));
+    return new Set(shown.filter((line) => line.some((e) => affected.has(e.id))).flatMap((line) => line.map((e) => e.id)));
   }
 
   function defaultLayout(env) {
@@ -527,10 +524,10 @@
     return layout.map((e) => (e.id === id ? makeEntry({ ...e, on: false, filter: null, title: "" }) : e));
   }
 
-  // The width (in twelfths) that puts a module's right edge at `x` pixels
-  // from its left one.
-  function spanAt(id, x, gridWidth, gap) {
-    return clampInt(((x + gap) / (gridWidth + gap)) * MAX_SPAN, minSpan(id), minSpan(id), MAX_SPAN);
+  // The width (in twelfths) after dragging an edge `dx` pixels outwards,
+  // starting at `span`.
+  function spanAt(id, span, dx, gridWidth, gap) {
+    return clampInt(span + (dx / (gridWidth + gap)) * MAX_SPAN, span, minSpan(id), MAX_SPAN);
   }
 
   /* ------------------------------------------------------------------ *
@@ -1119,7 +1116,7 @@
       "source.teaser": "Banner",
       "source.library": "Your library",
       "edit.title": "Edit your page",
-      "edit.hint": "Drag boxes by their title bar (onto a tab to move them there) and drag their right edge to change the width. Saved in Stash, so it applies to every browser.",
+      "edit.hint": "Drag boxes by their title bar (onto a tab to move them there) and drag one of their edges to change the width. Saved in Stash, so it applies to every browser.",
       "edit.add": "＋ Add box",
       "edit.drag": "Drag to move",
       "edit.resize": "Drag to change the width",
@@ -1344,7 +1341,7 @@
       "source.teaser": "Banner",
       "source.library": "Deine Bibliothek",
       "edit.title": "Seite bearbeiten",
-      "edit.hint": "Boxen an der Leiste ziehen (auf einen Tab, um sie dorthin zu verschieben), am rechten Rand ziehen ändert die Breite. Wird in Stash gespeichert und gilt in jedem Browser.",
+      "edit.hint": "Boxen an der Leiste ziehen (auf einen Tab, um sie dorthin zu verschieben), an einem der Ränder ziehen ändert die Breite. Wird in Stash gespeichert und gilt in jedem Browser.",
       "edit.add": "＋ Box hinzufügen",
       "edit.drag": "Zum Verschieben ziehen",
       "edit.resize": "Ziehen, um die Breite zu ändern",

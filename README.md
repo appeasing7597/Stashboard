@@ -39,7 +39,10 @@ from [Stash Curator](CURATOR.md), which comes with it.
 ## What's on it
 
 A grid of modules in the spirit of streaming apps: each shows a handful of scenes, several sit
-side by side, and the ones in a line grow to fill it when a neighbour has nothing to show. Hover a
+side by side, as wide as you make them (the ones in a line grow to fill it when a neighbour has
+nothing to show). Which ones, where, how wide and how many scenes is
+[up to you](#make-it-yours); what follows is how it starts. Hover a heading to read what a module
+is about. Hover a
 picture for a moment and it pops out a little bigger and plays its preview (the spotlight too).
 Your own front page rows stay below the dashboard unless you switch them off.
 
@@ -73,10 +76,12 @@ Stashboard has two tabs. **🏠 Home** is what's **in your library**; at its end
 module draw something else. Curator's Find needs its StashDB catalogue; while that's still being
 built, Discover says so and offers **Build it now** (Curator's task *Refresh Expand cache*).
 
-Off by default, and there to switch on in **⚙ Customise**: **Recently added**, **Unwatched with
-your favourites**, **Top rated**, Curator's **Best bets**, **Revisit**, **Stretch**, **Blind
-spots** and **Dormant**, **New on StashDB with your performers** (new releases with the performers
-in your library, favourites first) and **New on StashDB**. Each shows four scenes.
+Not on the page at first, and there to add in **⚙ Customise → ＋ Add box**: **Recently added**,
+**Unwatched with your favourites**, **Top rated**, Curator's **Best bets**, **New arrivals**,
+**Revisit**, **Stretch**, **Blind spots** and **Dormant**, **Similar performers** (from your
+library, or from StashDB), **Recently recommended** by Curator, **New on StashDB with your
+performers** (new releases with the performers in your library, favourites first) and **New on
+StashDB**.
 
 With [stasharr](https://github.com/appeasing7597/stasharr) 1.6 or newer in Firefox, every StashDB tile
 you don't have yet gets **⬇ Download**. It opens the scene on StashDB with stasharr's Prowlarr
@@ -134,7 +139,7 @@ those rows simply aren't offered.
 
 Also supported: **FansDB**, **PMV Stash** and **JAV Stash**, each with its own rows, switched off
 by default. Other stash-boxes can't be reached from the browser — Stash only lets a plugin connect
-to the hosts its manifest lists — and are named in the Customise dialog.
+to the hosts its manifest lists — and are named while you edit the page.
 
 ### Favourite sync
 
@@ -153,16 +158,32 @@ above, since this runs on the Stash server).
 ### Curator rows
 
 [Stash Curator](CURATOR.md) is part of Stashboard: its For you is the top 5, its other lanes can
-be switched on, and the Spotlight is its best bet. Its own pages, tasks and settings are there
+be added, and the Spotlight is its best bet. Its own pages, tasks and settings are there
 too (**Curator** in the navigation bar, **Settings → Tasks**, **Settings → Plugins →
 Stashboard**). It needs to have built its model once: **Sync and build recommendations** in
 Curator or under Settings → Tasks.
 
 ## Make it yours
 
-**⚙ Customise** on the dashboard: switch modules on and off and change their order within the
-library part and within Discover. The layout is
-saved in Stash, so it's the same in every browser. **⟳ Refresh** asks StashDB again right away.
+**⚙ Customise** turns the page itself into the editor:
+
+- **Move** a box by dragging its title bar: next to another one, or onto the **Home** or
+  **Discover** tab to move it there. Any box can be on either tab.
+- **Resize** it by dragging its left or right edge, from 3 to 12 twelfths of the page.
+- **↔** and **#** set the width and the number of entries with buttons, **←** **→** move it one
+  place (for touch screens and keyboards).
+- **＋ Add box** lists every kind there is, with what it's about. **✕** takes one off the page.
+- **⚙** gives a box its own title and narrows it to a **tag**, **studio** or **performer** (as far
+  as its kind allows). Such boxes can be added more than once: say, two tag boxes with different
+  tags, or a Performer Hunt for each of two performers. For a stash-box box, only entries linked
+  to that box can be chosen.
+- The **Discover banner** on Home is a box like the others: move it, resize it or take it off.
+
+**Save** stores the layout in Stash, so it's the same in every browser; **Cancel** drops the
+changes, **Reset to default** brings back the original page. A layout from before 4.0 is taken
+over and looks as before. On narrow screens the boxes stack, one per line.
+
+**⟳ Refresh** asks StashDB again right away.
 
 More in **Settings → Plugins → Stashboard**:
 
@@ -202,7 +223,7 @@ Stash's interface language decides the dashboard's: German and English so far.
 | Symptom | Cause |
 |---|---|
 | No dashboard on the front page | Plugin not enabled (Settings → Plugins), or the page wasn't reloaded after installing. |
-| No StashDB rows | No StashDB stash-box set up, **Don't contact stash-boxes** is on, or the rows are switched off in Customise. |
+| No StashDB rows | No StashDB stash-box set up, **Don't contact stash-boxes** is on, or the page has no box of theirs. |
 | "StashDB needs a valid API key" | The key under Settings → Metadata Providers → Stash-box Endpoints is wrong or expired. |
 | No ✓ on StashDB scenes you have | Those scenes aren't linked to StashDB in Stash (no StashDB ID), or Stash is older than 0.31. |
 | "Curator has no recommendations yet" | Run **Sync and build recommendations** in Curator. |
@@ -271,7 +292,7 @@ Noncommercial License 1.0.0 and stay available under it.
 use a changed version over a network. And, as an additional term under the license's section
 7(b), keep both Required Notices with it — the copyright line and the vibecoded statement — and
 keep them *visible* in any version you publish: in the README, and in the plugin's Customise
-dialog. Reformat them however you like; just don't bury them or make them less prominent than
+view. Reformat them however you like; just don't bury them or make them less prominent than
 your own credits. Nothing requires you to call *your* changes vibecoded.
 
 ```

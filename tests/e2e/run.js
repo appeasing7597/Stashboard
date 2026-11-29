@@ -303,7 +303,7 @@ async function main() {
     check("the separate Curator's settings are taken over once", takenOver.hideCardRatings === true && takenOver.curatorSettingsTaken === true, takenOver);
     const rows = await rowsOnPage(page);
     check("the start page has the library's modules, in order", JSON.stringify(rows) === JSON.stringify([
-      "spotlight", "local:continue", "bubbles", "curator:for_you", "local:tag_of_the_day", "local:studio_spotlight", "local:rediscover", "local:random"
+      "spotlight", "local:continue", "bubbles", "curator:for_you", "local:tag_of_the_day", "local:studio_spotlight", "local:rediscover", "local:random", "teaser"
     ]), rows);
     check("…two tabs, and at its end the way into Discover, with pictures of what's there",
       await page.locator(".stashboard-tabs .stashboard-tab").count() === 2 && await page.locator('.stashboard-tab.is-on[data-tab="home"]').count() === 1 &&
@@ -556,30 +556,179 @@ async function main() {
     check("New mix doesn't ask StashDB again", boxRequests.length === boxBefore, { before: boxBefore, after: boxRequests.length });
 
     console.log("Customise");
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await page.click(".stashboard-customise-open");
-    await page.waitForSelector(".stashboard-customise-list li");
-    check("the customise dialog shows the Required Notices",
-      await page.locator(".stashboard-customise .stashboard-notice").filter({ hasText: "This software is vibecoded." }).count() === 1);
-    await page.click('.stashboard-customise-list li[data-row="local:random"] label');
-    await page.click('.stashboard-customise-list li[data-row="box:stashdb.org:performers"] label');
-    check("the dialog groups the modules by zone", await page.locator('.stashboard-customise-list[data-zone="discover"] li[data-row="box:stashdb.org:trending"]').count() === 1 &&
-      await page.locator('.stashboard-customise-list[data-zone="discover"] li[data-row="discover:hunt"]').count() === 1 &&
-      await page.locator('.stashboard-customise-list[data-zone="library"] li[data-row="box:stashdb.org:trending"]').count() === 0);
-    // Past the top 5, your performers and Up next, to right after the spotlight.
-    for (let i = 0; i < 4; i++) await page.click('.stashboard-customise-list li[data-row="local:studio_spotlight"] button[aria-label="Move up"]');
-    await page.click(".stashboard-save");
-    await page.waitForSelector(".stashboard-customise", { state: "detached" });
+    const toTop = () => page.evaluate(() => window.scrollTo(0, 0));
+    const slot = (id) => page.locator(`.stashboard [data-slot="${id}"]`);
+    const slots = () => page.evaluate(() => [...document.querySelectorAll(".stashboard [data-slot]")].map((el) => el.getAttribute("data-slot")));
+    const bar = (id, button) => slot(id).locator(`.stashboard-edit-button.is-${button}`).click();
+    const spanOf = (id) => slot(id).evaluate((el) => Number(el.style.getPropertyValue("--span")));
+    const edit = async () => {
+      await toTop();
+      await page.click(".stashboard-customise-open");
+      await page.waitForSelector(".stashboard.is-editing .stashboard-edit-bar");
+    };
+    const save = async () => {
+      await toTop();
+      await page.click(".stashboard-save");
+      await page.waitForSelector(".stashboard:not(.is-editing)");
+    };
+    // A real drag with the mouse, from one element to a point in another.
+    const dragTo = async (from, to, fx = 0.5, fy = 0.5) => {
+      await from.scrollIntoViewIfNeeded();
+      const a = await from.boundingBox();
+      await page.mouse.move(a.x + Math.min(20, a.width / 2), a.y + a.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(a.x + 40, a.y + a.height / 2 + 10, { steps: 3 });
+      const b = await to.boundingBox();
+      await page.mouse.move(b.x + b.width * fx, b.y + Math.min(b.height * fy, 20), { steps: 8 });
+      await page.mouse.up();
+    };
+    const addBox = async (kind) => {
+      await toTop();
+      await page.click(".stashboard-add");
+      await page.click(`.stashboard-catalog li[data-kind="${kind}"] button`);
+      await page.waitForSelector(".stashboard-catalog", { state: "detached" });
+    };
+
+    await edit();
+    check("editing shows every box with its bar, and the Required Notices",
+      await page.locator(".stashboard-edit-bar").count() === (await slots()).length &&
+      await page.locator(".stashboard-notice").filter({ hasText: "This software is vibecoded." }).count() === 1);
+    await bar("spotlight", "remove");
+    await toTop();
+    await page.click(".stashboard-cancel");
+    check("Cancel throws the changes away", (await slots()).includes("spotlight") && (await pluginSettings(base)).modules === undefined);
+
+    await edit();
+    await page.setViewportSize({ width: 1600, height: 2400 });
+    await dragTo(slot("local:studio_spotlight").locator(".stashboard-edit-drag"), slot("local:continue"), 0.2);
+    check("dragging a box puts it where it's dropped", (await slots())[1] === "local:studio_spotlight", await slots());
+
+    const oldSpan = await spanOf("local:rediscover");
+    const grid = await page.locator("[data-grid]").boundingBox();
+    const handle = await slot("local:rediscover").locator(".stashboard-resize.is-right").boundingBox();
+    await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(handle.x + handle.width / 2 + grid.width / 6, handle.y + handle.height / 2, { steps: 10 });
+    await page.mouse.up();
+    check("dragging a box's edge changes its width", (await spanOf("local:rediscover")) === oldSpan + 2, { oldSpan, after: await spanOf("local:rediscover") });
+    const widths = await slot("local:rediscover").evaluate((el) => el.getBoundingClientRect().width / el.closest("[data-grid]").clientWidth);
+    check("…and the box really is that wide", Math.abs(widths - (oldSpan + 2) / 12) < 0.02, widths);
+
+    await bar("local:studio_spotlight", "span-up");
+    await bar("local:continue", "count-down");
+    check("width and count have buttons too", (await spanOf("local:studio_spotlight")) === 5 &&
+      /# 3/.test(await slot("local:continue").locator(".stashboard-edit-stepper.is-count").innerText()));
+    await bar("local:random", "remove");
+
+    await dragTo(slot("local:rediscover").locator(".stashboard-edit-drag"), page.locator('.stashboard-tabs [data-tab="discover"]'));
+    check("dropping a box on a tab moves it there", !(await slots()).includes("local:rediscover"));
+
+    await addBox("local:tag_of_the_day");
+    const second = "local:tag_of_the_day#2";
+    await bar(second, "settings");
+    await page.fill('.stashboard-box-settings [data-picker="tag"] input', "Outd");
+    await page.click('.stashboard-box-settings .stashboard-picker-found button:has-text("Outdoor")');
+    await page.click(".stashboard-box-apply");
+    await addBox("local:top_rated");
+    await bar("local:top_rated", "settings");
+    await page.fill(".stashboard-box-title", "My Beta picks");
+    await page.click('.stashboard-box-settings [data-picker="studio"] input');
+    await page.click('.stashboard-box-settings .stashboard-picker-found button:has-text("Beta Films")');
+    await page.click(".stashboard-box-apply");
+    await addBox("curator:new_arrivals");
+    await bar("curator:new_arrivals", "settings");
+    await page.click('.stashboard-box-settings [data-picker="tag"] input');
+    await page.click('.stashboard-box-settings .stashboard-picker-found button:has-text("Classic")');
+    await page.click(".stashboard-box-apply");
+    await addBox("more:performers_like");
+    await addBox("more:history");
+
+    await toTop();
+    await page.click('.stashboard-tabs [data-tab="discover"]');
+    await page.waitForSelector('[data-grid="discover"]');
+    await addBox("box:stashdb.org:performers");
+    await addBox("discover:performers_like");
+    await save();
+    await page.setViewportSize({ width: 1600, height: 1000 });
     const saved = await pluginSettings(base);
-    check("Save stores the layout in Stash's plugin settings", typeof saved.modules === "string" && saved.modules.includes("local:random"), saved);
-    const asked = boxRequests.length;
+    check("Save stores the layout in Stash's plugin settings", typeof saved.modules === "string" && saved.modules.includes(second), saved);
+
+    await openDashboard(page, base);
+    const added = {
+      tag: await rowInfo(page, second),
+      top: await rowInfo(page, "local:top_rated"),
+      arrivals: await rowInfo(page, "curator:new_arrivals"),
+      history: await rowInfo(page, "more:history"),
+      people: await page.locator('[data-row="more:performers_like"] .stashboard-face').count()
+    };
+    check("a second tag box shows only its tag", added.tag && added.tag.title === "Tag: Outdoor" && added.tag.scenes.length === 3 &&
+      await page.locator(`[data-row="${second}"] .stashboard-chip`).count() === 0, added.tag);
+    const topTitles = (added.top || { scenes: [] }).scenes.map((x) => Number(x.title.slice(-2)));
+    check("a box has its own title and only the chosen studio's scenes", added.top && added.top.title === "My Beta picks" &&
+      topTitles.length > 0 && topTitles.every((n) => n % 3 === 0), added.top);
+    check("New arrivals, with the filter handed to Curator", added.arrivals && added.arrivals.scenes.length === 2 && /Classic/.test(added.arrivals.title) &&
+      JSON.stringify(readCuratorState().slate_args.include_tags) === '["Classic"]', { row: added.arrivals, args: readCuratorState().slate_args });
+    check("Recently recommended shows each scene once", added.history && JSON.stringify(added.history.scenes.map((x) => x.id)) === '["7","2"]', added.history);
+    check("performers like a favourite, from the library", added.people === 2, added.people);
+    check("the Discover banner is still there", await page.locator('[data-row="teaser"]').count() === 1);
+    if (shots) await page.screenshot({ path: path.join(shots, "custom-home.png"), fullPage: true });
+    await edit();
+    if (shots) await page.screenshot({ path: path.join(shots, "editing.png") });
+    await page.click(".stashboard-cancel");
+    await openDiscover(page, base);
+    check("performers like a favourite, on StashDB", await page.locator('[data-row="discover:performers_like"] .stashboard-face').count() === 3);
+    check("a box moved to Discover shows there", (await rowsOnPage(page)).includes("local:rediscover"));
+    if (shots) await page.screenshot({ path: path.join(shots, "custom-discover.png"), fullPage: true });
+
+    await page.setViewportSize({ width: 420, height: 900 });
+    await openDashboard(page, base);
+    const overflow = await page.evaluate(() => [...document.querySelectorAll(".stashboard [data-slot]")]
+      .filter((el) => el.getBoundingClientRect().right > window.innerWidth + 1).map((el) => el.getAttribute("data-slot")));
+    check("on a phone every box fits the screen", overflow.length === 0, overflow);
+    if (shots) await page.screenshot({ path: path.join(shots, "phone.png"), fullPage: true });
+    await page.setViewportSize({ width: 1600, height: 1000 });
+
+    await openDashboard(page, base);
+    const heading = page.locator('[data-row="curator:for_you"] h2');
+    await heading.hover();
+    await sleep(400);
+    check("hovering a heading shows what the box is about",
+      await page.locator('[data-row="curator:for_you"] .stashboard-about-tip').evaluate((el) => getComputedStyle(el).visibility) === "visible");
+
+    // Every kind of box at its narrowest and at full width: nothing sticks out.
+    const kept = (await pluginSettings(base)).modules;
+    const core = require("../../plugin/stashboard-core.js");
+    const kinds = core.availableRows({ curator: true, boxes: [{ host: "stashdb.org", endpoint: STASHDB }] }).filter((k) => k !== "teaser");
+    for (const [name, span] of [["narrow", 1], ["wide", 12]]) {
+      const all = [...kinds, "teaser"].map((id) => ({ id, on: true, tab: "library", span: core.moduleSize(id, { span }).span, count: core.countRange(id)[1] > 12 ? 8 : core.countRange(id)[1] }));
+      all.find((e) => e.id === "teaser").span = name === "wide" ? 12 : 4;
+      // The banner needs something in Discover.
+      all.push({ id: "local:top_rated#2", on: true, tab: "discover", span: 12, count: 4 });
+      await setPluginSettings(base, { modules: JSON.stringify(all) });
+      await openDashboard(page, base);
+      const sticking = await page.evaluate(() => [...document.querySelectorAll(".stashboard [data-slot]")].flatMap((slot) => {
+        const edge = slot.getBoundingClientRect();
+        // What a scrolling strip holds may reach past its edge.
+        return [...slot.querySelectorAll("a, button, img, h2, input, li")]
+          .filter((el) => !el.closest(".stashboard-bubbles, .stashboard-about-tip, .stashboard-teaser-art, .stashboard-sr, .is-popped"))
+          .filter((el) => { const r = el.getBoundingClientRect(); return r.width > 1 && (r.right > edge.right + 2 || r.left < edge.left - 2); })
+          .slice(0, 1).map((el) => `${slot.getAttribute("data-slot")}: ${el.tagName}.${el.className}`);
+      }));
+      check(`every kind of box fits its width (${name})`, sticking.length === 0, sticking);
+      if (shots) await page.screenshot({ path: path.join(shots, `all-${name}.png`), fullPage: true });
+    }
+    await setPluginSettings(base, { modules: kept });
+
+    // Back to a plainer page for what follows.
+    const plain = JSON.parse((await pluginSettings(base)).modules).filter((e) => !["local:top_rated", "curator:new_arrivals", "more:performers_like", "more:history", "discover:performers_like", second].includes(e.id));
+    await setPluginSettings(base, { modules: JSON.stringify(plain) });
     await openDashboard(page, base);
     const customised = await rowsOnPage(page);
     await openDiscover(page, base);
     const customisedDiscover = await rowsOnPage(page);
-    check("the saved layout applies: module moved up, one switched off, one switched on",
+    check("the saved layout applies: box moved up, one removed, one added",
       customised[1] === "local:studio_spotlight" && !customised.includes("local:random") && customisedDiscover.includes("box:stashdb.org:performers"), { customised, customisedDiscover });
-    const perfReq = boxRequests.slice(asked).find((r) => r.kind === "performers");
+    const perfReq = boxRequests.find((r) => r.kind === "performers");
     check("new with your performers follows the library's performers, favourite first",
       perfReq && JSON.stringify(perfReq.input.performers) === JSON.stringify({ value: ["sdb-perf-jane", "sdb-perf-mary"], modifier: "INCLUDES" }), perfReq && perfReq.input.performers);
 
@@ -608,7 +757,7 @@ async function main() {
       await page.locator(`[data-row="local:continue"] [data-scene="${resumed[0].id}"]`).count() === 0, after);
     await openDashboard(page, base);
     check("…and stays gone after a reload, leaving what's new", await page.locator('[data-row="local:continue"] .stashboard-watched').count() === 0 &&
-      (await rowInfo(page, "local:continue")).scenes.length === 4);
+      (await rowInfo(page, "local:continue")).scenes.length === 3);
 
     console.log("Radar");
     const performer = async (id) => (await gql(base, "query($id: ID!) { findPerformer(id: $id) { favorite custom_fields } }", { id })).findPerformer;

@@ -562,10 +562,11 @@ test("the banner needs something in Discover", () => {
 });
 
 test("resizing snaps to twelfths and respects a module's smallest width", () => {
-  assert.equal(c.spanAt("local:random", 592, 1184, 16), 6);
-  assert.equal(c.spanAt("local:random", -50, 1184, 16), 3);
-  assert.equal(c.spanAt("spotlight", 10, 1184, 16), 4);
-  assert.equal(c.spanAt("local:random", 5000, 1184, 16), 12);
+  assert.equal(c.spanAt("local:random", 6, 0, 1184, 16), 6);
+  assert.equal(c.spanAt("local:random", 6, 210, 1184, 16), 8);
+  assert.equal(c.spanAt("local:random", 6, -900, 1184, 16), 3);
+  assert.equal(c.spanAt("spotlight", 8, -900, 1184, 16), 4);
+  assert.equal(c.spanAt("local:random", 6, 5000, 1184, 16), 12);
 });
 
 test("only a line with an empty module stretches", () => {
@@ -574,6 +575,8 @@ test("only a line with an empty module stretches", () => {
   assert.deepEqual(grow(), []);
   assert.deepEqual(grow("d"), ["c", "e"]);
   assert.deepEqual(grow("a"), ["b", "c"]);
+  const leading = [["h", 12], ["r", 4], ["t", 4], ["f", 4], ["x", 12]].map(([id, span]) => ({ id, span }));
+  assert.deepEqual([...c.growingIds(leading, new Set(["r"]))].sort(), ["f", "t"], "the empty one first in its line");
 });
 
 test("filters reach the queries", () => {

@@ -25,7 +25,7 @@
 
   const React = Api.React;
   const h = React.createElement;
-  const { useState, useEffect, useRef, useCallback } = React;
+  const { useState, useEffect, useRef, useCallback, useContext } = React;
   const { Link, useHistory, useLocation } = Api.libraries.ReactRouterDOM;
   const { Button, Modal, Form } = Api.libraries.Bootstrap;
 
@@ -183,15 +183,18 @@
 
   async function loadLocalRow(row, ctx) {
     let picked = null;
-    const pick = Core.pickQuery(row.kind, ctx.seed);
+    const fixed = ctx.filter && (row.kind === "tag_of_the_day" ? ctx.filter.tag : row.kind === "studio_spotlight" ? ctx.filter.studio : null);
+    const pick = fixed ? null : Core.pickQuery(row.kind, ctx.seed);
+    if (fixed) picked = fixed;
     if (pick) {
       picked = (dig(await stashQuery(pick.query, pick.variables), pick.path) || [])[0] || null;
       if (!picked) return { scenes: [], picked };
     }
     const continuing = row.kind === "continue" && ctx.watchedPercent > 0;
     const count = continuing ? ctx.count * Core.CONTINUE_OVERFETCH : ctx.count;
-    const variables = Core.localRowQuery(row.kind, { count, seed: ctx.seed, now: ctx.now, pickedId: picked && picked.id });
-    if (!variables) return { scenes: [], picked };
+    const query = Core.localRowQuery(row.kind, { count, seed: ctx.seed, now: ctx.now, pickedId: picked && picked.id });
+    if (!query) return { scenes: [], picked };
+    const variables = fixed ? query : Core.narrowQuery(query, ctx.filter);
     const result = await findScenes(variables);
     if (!continuing) return { scenes: result.scenes, picked, count: result.count };
     const done = result.scenes.filter((s) => Core.pastWatched(s, ctx.watchedPercent));
@@ -208,7 +211,7 @@
   }
 
   async function loadCuratorRow(lane, ctx) {
-    const output = await curatorOperation({ operation: "get_slate", lane, count: ctx.count, page: 1, draw_seed: `stashboard-${ctx.seed}` });
+    const output = await curatorOperation({ operation: "get_slate", lane, count: ctx.count, page: 1, draw_seed: `stashboard-${ctx.seed}`, ...Core.slateFilterArgs(ctx.filter) });
     const ids = Core.curatorSceneIds(output);
     if (!ids.length) return { scenes: [] };
     const result = await findScenes({ filter: { per_page: ids.length }, ids: ids.map(String) });
@@ -254,15 +257,24 @@
     // Not keyed by the mix: these rows aren't random, so New mix doesn't
     // need to ask the stash-box again.
     const want = ctx.hideOwned ? ctx.count * 2 : ctx.count;
-    const key = `${box.host}:${row.kind}:${want}:${ctx.day}`;
+    const narrowed = {};
+    if (ctx.filter) {
+      for (const [kind, key] of [["performer", "performerIds"], ["studio", "studioIds"]]) {
+        if (!ctx.filter[kind]) continue;
+        const id = Core.stashIdFor(ctx.filter[kind], box);
+        if (!id) return { cards: [] };
+        narrowed[key] = [id];
+      }
+    }
+    const key = `${box.host}:${row.kind}:${want}:${ctx.day}${ctx.filter ? `:${JSON.stringify(narrowed)}` : ""}`;
     let cards = Core.cacheGet(storage(), key, ctx.cacheHours * 3600000, ctx.now);
     if (!cards) {
-      let performerIds;
+      let performerIds = narrowed.performerIds;
       if (row.kind === "performers") {
         performerIds = await followedPerformers(box);
         if (!performerIds.length) return { cards: [] };
       }
-      const input = Core.boxRowInput(row.kind, { count: want, now: ctx.now, performerIds });
+      const input = Core.boxRowInput(row.kind, { count: want, now: ctx.now, performerIds, studioIds: narrowed.studioIds });
       const data = await boxQuery(box, Core.BOX_SCENES_QUERY, { input });
       cards = ((data.queryScenes && data.queryScenes.scenes) || []).map((s) => Core.normalizeBoxScene(s, box));
       Core.cacheSet(storage(), key, cards, ctx.now);
@@ -273,7 +285,7 @@
 
   // A few picks, for ↻ Another pick.
   async function loadSpotlight(env, ctx) {
-    const count = Core.moduleSize("spotlight").count;
+    const count = ctx.count;
     if (env.curator) {
       try {
         const { scenes } = await loadCuratorRow("best_bets", { ...ctx, count });
@@ -289,33 +301,47 @@
     return { scenes: [] };
   }
 
+  // `count` scenes: all but one at most to continue, filled up with what's
+  // new in the library.
   async function loadUpNext(ctx) {
+    const count = ctx.count;
     const [started, recent] = await Promise.all([
-      loadLocalRow({ kind: "continue" }, { ...ctx, count: Core.moduleSize("local:continue").count }),
-      findScenes(Core.localRowQuery("recently_added", { count: Core.UPNEXT_TOTAL, seed: ctx.seed, now: ctx.now }))
+      loadLocalRow({ kind: "continue" }, { ...ctx, count: Math.max(1, count - 1) }),
+      findScenes(Core.localRowQuery("recently_added", { count, seed: ctx.seed, now: ctx.now }))
     ]);
     const ids = new Set(started.scenes.map((s) => s.id));
-    const fresh = recent.scenes.filter((s) => !ids.has(s.id)).slice(0, Math.max(1, Core.UPNEXT_TOTAL - started.scenes.length));
+    const fresh = recent.scenes.filter((s) => !ids.has(s.id)).slice(0, Math.max(count - started.scenes.length, count > 1 ? 1 : 0));
     return { scenes: started.scenes, fresh };
   }
 
   // The day's tags (the first is the tag of the day) and scenes of the one
-  // chosen.
+  // chosen; a module narrowed to a tag has just that one.
   async function loadTagTile(ctx, chosenId) {
-    const pick = Core.pickQuery("tag_of_the_day", ctx.seed, Core.TAG_CHIPS);
-    const tags = dig(await stashQuery(pick.query, pick.variables), pick.path) || [];
+    const fixed = ctx.filter && ctx.filter.tag;
+    let tags = fixed ? [fixed] : [];
+    if (!fixed) {
+      const pick = Core.pickQuery("tag_of_the_day", ctx.seed, Core.TAG_CHIPS);
+      tags = dig(await stashQuery(pick.query, pick.variables), pick.path) || [];
+    }
     const picked = tags.find((t) => t.id === chosenId) || tags[0] || null;
     if (!picked) return { tags, picked, scenes: [], count: 0 };
-    const count = Core.moduleSize("local:tag_of_the_day").count;
-    const result = await findScenes(Core.localRowQuery("tag_of_the_day", { count, seed: ctx.seed, now: ctx.now, pickedId: picked.id }));
+    const result = await findScenes(Core.localRowQuery("tag_of_the_day", { count: ctx.count, seed: ctx.seed, now: ctx.now, pickedId: picked.id }));
     return { tags, picked, scenes: result.scenes, count: result.count };
   }
 
+  const STUDIO_QUERY = "query StashboardStudio($id: ID!) { findStudio(id: $id) { id name image_path scene_count } }";
+
   async function loadStudioTile(ctx) {
-    const pick = Core.pickQuery("studio_spotlight", ctx.seed);
-    const picked = (dig(await stashQuery(pick.query, pick.variables), pick.path) || [])[0] || null;
+    const fixed = ctx.filter && ctx.filter.studio;
+    let picked;
+    if (fixed) {
+      picked = (await stashQuery(STUDIO_QUERY, { id: fixed.id })).findStudio;
+    } else {
+      const pick = Core.pickQuery("studio_spotlight", ctx.seed);
+      picked = (dig(await stashQuery(pick.query, pick.variables), pick.path) || [])[0] || null;
+    }
     if (!picked) return { picked, scenes: [] };
-    const query = Core.localRowQuery("studio_spotlight", { count: Core.moduleSize("local:studio_spotlight").count, seed: ctx.seed, now: ctx.now, pickedId: picked.id });
+    const query = Core.localRowQuery("studio_spotlight", { count: ctx.count, seed: ctx.seed, now: ctx.now, pickedId: picked.id });
     const [result, unwatched] = await Promise.all([
       findScenes(query),
       findScenes({ filter: { per_page: 1 }, scene_filter: { ...query.scene_filter, play_count: { value: 0, modifier: "EQUALS" } } })
@@ -338,18 +364,18 @@
     });
   }
 
-  async function loadBubbles() {
+  async function loadBubbles(count) {
     const data = await stashQuery(BUBBLES_QUERY, {
       favourites: { filter_favorites: true },
       radar: { custom_fields: [{ field: Core.RADAR_FIELD, modifier: "NOT_NULL" }] },
-      filter: { per_page: Core.BUBBLES_MAX, sort: "scenes_count", direction: "DESC" }
+      filter: { per_page: count, sort: "scenes_count", direction: "DESC" }
     });
     // Without counts the order is the one asked in, which the counts' aliases
     // (p0, p1, …) then follow.
-    const people = Core.bubbleOrder(data.favourites.performers, data.radar.performers, null);
+    const people = Core.bubbleOrder(data.favourites.performers, data.radar.performers, null, count);
     if (!people.length) return { people };
     const counts = await stashQuery(Core.unwatchedCountsQuery(people.map((p) => p.id)));
-    return { people: Core.bubbleOrder(data.favourites.performers, data.radar.performers, counts) };
+    return { people: Core.bubbleOrder(data.favourites.performers, data.radar.performers, counts, count) };
   }
 
   /* ------------------------------------------------------------------ *
@@ -480,8 +506,8 @@
     return output;
   }
 
-  async function loadExpandScenes(box, sort, page, count) {
-    const output = await pagedExpand({ entity_type: "scene", sort, page, count });
+  async function loadExpandScenes(box, sort, page, count, filter) {
+    const output = await pagedExpand({ entity_type: "scene", sort, page, count, ...Core.expandFilterArgs(filter) });
     return { cards: await notOwned(box, Core.expandCards(output, box)), total: output.total || 0 };
   }
 
@@ -555,6 +581,51 @@
       Core.cacheSet(storage(), key, cards, ctx.now);
     }
     return { cards: await notOwned(box, cards) };
+  }
+
+  const SIMILAR_FIELDS = "id name image_path scene_count stash_ids { endpoint stash_id }";
+
+  // Whom "performers like …" compares with: the one chosen, else one of
+  // your favourites (with a stash ID for `box`, if given), another per day.
+  async function similarSource(box, filter, seed) {
+    if (filter && filter.performer) return filter.performer;
+    const linked = box ? { stash_id_endpoint: { endpoint: box.endpoint, modifier: "NOT_NULL" } } : {};
+    const find = async (f) => (await stashQuery(
+      `query StashboardSimilarSource($filter: FindFilterType, $f: PerformerFilterType) { findPerformers(filter: $filter, performer_filter: $f) { performers { ${SIMILAR_FIELDS} } } }`,
+      { filter: { per_page: 1, sort: `random_${seed}` }, f })).findPerformers.performers[0] || null;
+    return (await find({ ...linked, filter_favorites: true })) || find(linked);
+  }
+
+  async function loadSimilarPerformers(seed, filter, count) {
+    const source = await similarSource(null, filter, seed);
+    if (!source) return { source, people: [] };
+    const output = await curatorOperation({ operation: "get_similar", entity_type: "performer", entity_id: String(source.id), count });
+    const ids = Core.similarSceneIds(output).filter((id) => id !== String(source.id)).slice(0, count);
+    if (!ids.length) return { source, people: [] };
+    const data = await stashQuery(`query StashboardPeople($ids: [ID!]) { findPerformers(ids: $ids) { performers { ${SIMILAR_FIELDS} } } }`, { ids });
+    return { source, people: Core.orderByIds(data.findPerformers.performers, ids) };
+  }
+
+  async function loadSimilarOnBox(box, seed, filter) {
+    const source = await similarSource(box, filter, seed);
+    if (!source) return { source, faces: [] };
+    const output = await withTimeout(curatorOperation({ operation: "get_external_similar", entity_type: "performer", entity_id: String(source.id) }), EXPAND_TIMEOUT_MS);
+    const items = ((output && output.items) || []).filter((i) => !i.dismissed && !(i.payload && i.payload.curator_local_match));
+    return { source, faces: Core.expandPerformers({ items }, box) };
+  }
+
+  // What Curator recommended lately, newest first, each scene once.
+  async function loadHistory(count) {
+    const output = await curatorOperation({ operation: "get_recommendation_history", page: 1, page_size: Math.min(100, count * 3) });
+    const items = (output && output.items) || [];
+    const ids = Core.similarSceneIds({ items: items.map((i) => ({ entity_id: i.scene_id })) }).slice(0, count);
+    if (!ids.length) return { scenes: [], shown: {} };
+    const shown = {};
+    for (const item of items) {
+      if (!(item.scene_id in shown)) shown[item.scene_id] = new Date(item.shown_at_ms).toISOString();
+    }
+    const result = await findScenes({ filter: { per_page: ids.length }, ids });
+    return { scenes: Core.orderByIds(result.scenes, ids), shown };
   }
 
   async function searchStashdbPerformers(box, query) {
@@ -718,32 +789,31 @@
     }
   }
 
-  // A module's heading; with a description, that shows on hover or focus.
-  function heading(id, theme, title, about) {
-    const tip = about ? `stashboard-about-${id.replace(/[^a-z0-9]+/gi, "-")}` : null;
-    const h2 = h("h2", tip ? { tabIndex: 0, "aria-describedby": tip } : null,
-      theme ? h("span", { className: "stashboard-module-icon", "aria-hidden": true }, theme.icon) : null, title);
+  // A module's heading; its description shows on hover or focus.
+  function Heading({ id, theme, className, children }) {
+    const { lang, entry } = useSlot();
+    const about = Core.rowDescription(lang, entry.id);
+    const tip = about ? `stashboard-about-${(id || entry.id).replace(/[^a-z0-9]+/gi, "-")}` : null;
+    const h2 = h("h2", { className, tabIndex: tip ? 0 : undefined, "aria-describedby": tip || undefined },
+      theme ? h("span", { className: "stashboard-module-icon", "aria-hidden": true }, theme.icon) : null, children);
     return tip
       ? h("span", { className: "stashboard-about" }, h2, h("span", { id: tip, role: "tooltip", className: "stashboard-about-tip" }, about))
       : h2;
   }
 
-  // A module: a tile on the page, as wide as Core.moduleSize says. Modules
-  // in a line grow to fill it when a neighbour has nothing to show.
-  function Module({ id, sizeOf, span, title, about, href, label, extra, className, innerRef, children }) {
+  // A module: a tile on the page. How wide it is, its slot decides.
+  function Module({ id, sizeOf, title, href, label, extra, className, innerRef, children }) {
     const link = href ? h(Link, { to: href, className: "stashboard-view-all" }, label) : null;
     const theme = Core.moduleTheme(sizeOf || id);
-    const style = { "--span": span || Core.moduleSize(sizeOf || id).span };
-    if (theme) style["--hue"] = theme.hue;
     return h("section", {
       ref: innerRef,
-      className: `stashboard-module stashboard-module-${id.replace(/[^a-z0-9]+/gi, "-")}${theme ? " has-theme" : ""} ${className || ""}`,
+      className: `stashboard-module stashboard-module-${Core.baseId(id).replace(/[^a-z0-9]+/gi, "-")}${theme ? " has-theme" : ""} ${className || ""}`,
       "data-row": id,
-      style
+      style: theme ? { "--hue": theme.hue } : undefined
     },
       title || extra || link
         ? h("header", { className: "stashboard-module-head" },
-          title ? heading(id, theme, title, about) : h("span"),
+          title ? h(Heading, { id, theme }, title) : h("span"),
           h("span", { className: "stashboard-module-extra" }, extra || null, link))
         : null,
       children);
@@ -752,7 +822,7 @@
   // Discover modules show a few and keep the rest for "More".
   function useMore(id, lang) {
     const [open, setOpen] = useState(false);
-    const size = Core.moduleSize(id);
+    const { size } = useSlot();
     const shown = open ? size.more || size.count : size.count;
     const button = (total) => (total > size.count
       ? h("button", { type: "button", className: "stashboard-more", "aria-expanded": open, onClick: () => setOpen(!open) },
@@ -762,7 +832,20 @@
   }
 
   // Nothing to show: takes no room.
+  // What a module's place in the grid tells it: its layout entry, its size,
+  // and the way to report that it has nothing to show or wants to be wider.
+  const SlotContext = React.createContext(null);
+
+  const useSlot = () => useContext(SlotContext);
+
+  const titleOf = (slot, env, picked) => Core.entryTitle(env.lang, slot.entry, env, picked);
+
   function Empty({ id, innerRef }) {
+    const { setEmpty } = useSlot();
+    useEffect(() => {
+      setEmpty(true);
+      return () => setEmpty(false);
+    }, []);
     return h("div", { ref: innerRef, className: "stashboard-row-empty", "data-row": id });
   }
 
@@ -990,14 +1073,14 @@
   // The big one on top: Curator's best bet, else one of your top rated,
   // else a random scene. ↻ goes to the next of a few picks.
   function Spotlight({ env, ctx }) {
+    const { size } = useSlot();
     const seed = Core.rowSeed(ctx.day, "spotlight", ctx.mix);
-    const state = useRowData(() => loadSpotlight(env, { ...ctx, seed }), `spotlight|${seed}|${ctx.refresh}`, true);
+    const state = useRowData(() => loadSpotlight(env, { ...ctx, seed, count: size.count }), `spotlight|${seed}|${ctx.refresh}`, true);
     const [index, setIndex] = useState(0);
     const { pop, enter, leave } = usePop();
     const scenes = (state.data && state.data.scenes) || [];
-    const style = { "--span": Core.moduleSize("spotlight").span };
     if (state.status === "error" || (state.status === "done" && !scenes.length)) return h(Empty, { id: "spotlight" });
-    if (!scenes.length) return h("section", { className: "stashboard-module stashboard-spotlight stashboard-spotlight-loading", "data-row": "spotlight", style });
+    if (!scenes.length) return h("section", { className: "stashboard-module stashboard-spotlight stashboard-spotlight-loading", "data-row": "spotlight" });
 
     const lang = env.lang;
     const scene = scenes[index % scenes.length];
@@ -1011,7 +1094,7 @@
     const preview = scene.paths && scene.paths.preview;
     // Hovered, it grows a little and plays the scene's preview behind the text.
     return h("section", {
-      className: `stashboard-module stashboard-spotlight${pop ? " is-popped" : ""}`, "data-row": "spotlight", "data-scene": scene.id, style,
+      className: `stashboard-module stashboard-spotlight${pop ? " is-popped" : ""}`, "data-row": "spotlight", "data-scene": scene.id,
       onMouseEnter: enter, onMouseLeave: leave
     },
       image ? h("div", { className: "stashboard-spotlight-image", style: { backgroundImage: `url("${String(image).replace(/"/g, "%22")}")` } }) : null,
@@ -1051,13 +1134,14 @@
   function UpNext({ id, env, ctx }) {
     const lang = env.lang;
     const [done, setDone] = useState([]);
-    const { ref, state } = useModuleData(() => loadUpNext(ctx), `${id}|${ctx.refresh}|${ctx.watchedPercent}`);
+    const slot = useSlot();
+    const { ref, state } = useModuleData(() => loadUpNext({ ...ctx, count: slot.size.count }), `${id}|${ctx.refresh}|${ctx.watchedPercent}`);
     const data = state.data || {};
     const scenes = (data.scenes || []).filter((s) => !done.includes(s.id));
     const fresh = data.fresh || [];
     if (state.status === "done" && !scenes.length && !fresh.length) return h(Empty, { id, innerRef: ref });
     const onDone = (sceneId) => setDone((list) => [...list, sceneId]);
-    return h(Module, { id, innerRef: ref, title: Core.rowTitle(lang, id, env, null), href: "/scenes?sortby=last_played_at&sortdir=desc", label: Core.t(lang, "action.viewAll") },
+    return h(Module, { id, innerRef: ref, title: titleOf(slot, env, null), href: "/scenes?sortby=last_played_at&sortdir=desc", label: Core.t(lang, "action.viewAll") },
       moduleBody(state, lang, null, () => h("div", { className: "stashboard-upnext" },
         scenes.map((scene) => {
           const left = Core.minutesLeft(scene);
@@ -1074,13 +1158,16 @@
   function Bubbles({ id, env, ctx }) {
     const lang = env.lang;
     const [open, setOpen] = useState(null);
-    const { ref, state } = useModuleData(loadBubbles, `${id}|${ctx.refresh}`);
+    const slot = useSlot();
+    const { ref, state } = useModuleData(() => loadBubbles(slot.size.count), `${id}|${ctx.refresh}`);
     const people = (state.data && state.data.people) || [];
+    const wide = people.some((p) => p.id === open && p.unwatched);
+    useEffect(() => slot.setWide(wide), [wide]);
     if (state.status === "done" && !people.length) return h(Empty, { id, innerRef: ref });
     const person = people.find((p) => p.id === open && p.unwatched) || null;
     return h(Module, {
-      id, innerRef: ref, span: person ? 12 : null, className: person ? "is-open" : "",
-      title: Core.rowTitle(lang, id, env, null), href: "/performers?sortby=scenes_count&sortdir=desc", label: Core.t(lang, "action.viewAll")
+      id, innerRef: ref, className: person ? "is-open" : "",
+      title: titleOf(slot, env, null), href: "/performers?sortby=scenes_count&sortdir=desc", label: Core.t(lang, "action.viewAll")
     },
       moduleBody(state, lang, null, () => h(React.Fragment, null,
         h("div", { className: "stashboard-bubbles" },
@@ -1128,10 +1215,11 @@
   function TopFive({ id, env, ctx }) {
     const lang = env.lang;
     const seed = Core.rowSeed(ctx.day, id, ctx.mix);
-    const { ref, state } = useModuleData(() => loadCuratorRow("for_you", { ...ctx, seed, count: Core.moduleSize(id).count }), `${id}|${seed}|${ctx.refresh}`);
+    const slot = useSlot();
+    const { ref, state } = useModuleData(() => loadCuratorRow("for_you", { ...ctx, seed, count: slot.size.count }), `${id}|${seed}|${ctx.refresh}`);
     const scenes = (state.data && state.data.scenes) || [];
     if (state.status === "done" && !scenes.length) return h(Empty, { id, innerRef: ref });
-    return h(Module, { id, innerRef: ref, title: Core.rowTitle(lang, id, env, null), about: Core.rowDescription(lang, id) },
+    return h(Module, { id, innerRef: ref, title: titleOf(slot, env, null) },
       moduleBody(state, lang, null, () => h("ol", { className: `stashboard-top is-${scenes.length}` },
         scenes.map((scene, i) => h("li", { key: scene.id, className: `stashboard-scene stashboard-rank is-rank-${i + 1}`, "data-scene": scene.id },
           h(SceneThumb, { scene, className: "stashboard-rank-thumb" },
@@ -1147,22 +1235,23 @@
     const lang = env.lang;
     const [roll, setRoll] = useState(0);
     const [chosen, setChosen] = useState(null);
+    const slot = useSlot();
     const seed = Core.rowSeed(ctx.day, id, ctx.mix + roll * 1000);
-    const { ref, state } = useModuleData(() => loadTagTile({ ...ctx, seed }, chosen), `${id}|${seed}|${chosen}|${ctx.refresh}`);
+    const { ref, state } = useModuleData(() => loadTagTile({ ...ctx, seed, count: slot.size.count }, chosen), `${id}|${seed}|${chosen}|${ctx.refresh}`);
     const data = state.data || {};
     if (state.status === "done" && (!data.picked || !data.scenes.length)) return h(Empty, { id, innerRef: ref });
     return h(Module, {
       id, innerRef: ref,
-      title: Core.rowTitle(lang, id, env, data.picked || null),
+      title: titleOf(slot, env, data.picked || null),
       href: data.picked ? `/tags/${data.picked.id}` : null,
       label: Core.t(lang, "tile.scenes", { count: data.count })
     },
       moduleBody(state, lang, null, () => h(React.Fragment, null,
-        h("div", { className: `stashboard-mosaic is-${data.scenes.length}` },
+        h("div", { className: `stashboard-mosaic is-${data.scenes.length}${data.scenes.length > 3 ? " is-many" : ""}` },
           data.scenes.map((scene, i) => h("div", { key: scene.id, className: "stashboard-scene", "data-scene": scene.id },
             h(SceneThumb, { scene }, i === 0 ? h(Duration, { seconds: sceneDuration(scene) }) : null,
               h("span", { className: "stashboard-mosaic-caption" }, h("span", { className: "stashboard-scene-title" }, Core.sceneTitle(scene))))))),
-        h("div", { className: "stashboard-chips" },
+        slot.entry.filter ? null : h("div", { className: "stashboard-chips" },
           data.tags.map((t) => h("button", {
             key: t.id, type: "button",
             className: `stashboard-chip${t.id === data.picked.id ? " is-on" : ""}`,
@@ -1178,7 +1267,8 @@
   function StudioTile({ id, env, ctx }) {
     const lang = env.lang;
     const seed = Core.rowSeed(ctx.day, id, ctx.mix);
-    const { ref, state } = useModuleData(() => loadStudioTile({ ...ctx, seed }), `${id}|${seed}|${ctx.refresh}`);
+    const slot = useSlot();
+    const { ref, state } = useModuleData(() => loadStudioTile({ ...ctx, seed, count: slot.size.count }), `${id}|${seed}|${ctx.refresh}`);
     const data = state.data || {};
     if (state.status === "done" && (!data.picked || !data.scenes.length)) return h(Empty, { id, innerRef: ref });
     const studio = data.picked;
@@ -1189,7 +1279,7 @@
             studio.image_path ? h("img", { src: studio.image_path, alt: "", loading: "lazy", onError: hideBroken }) : null,
             h("span", { className: "stashboard-studio-initials", "aria-hidden": true }, String(studio.name).slice(0, 4))),
           h("span", null,
-            h("h2", null, Core.rowTitle(lang, id, env, null)),
+            h(Heading, null, titleOf(slot, env, studio)),
             h("span", { className: "stashboard-studio-name" }, studio.name),
             h("span", { className: "stashboard-scene-meta" }, Core.t(lang, "studio.counts", { scenes: studio.scene_count, unwatched: data.unwatched })))),
         h("div", { className: "stashboard-thumbs" },
@@ -1202,10 +1292,12 @@
   function Memory({ id, env, ctx }) {
     const lang = env.lang;
     const seed = Core.rowSeed(ctx.day, id, ctx.mix);
-    const { ref, state } = useModuleData(() => loadLocalRow({ kind: "rediscover" }, { ...ctx, seed, count: Core.moduleSize(id).count }), `${id}|${seed}|${ctx.refresh}`);
+    const slot = useSlot();
+    const { ref, state } = useModuleData(() => loadLocalRow({ kind: "rediscover" }, { ...ctx, seed, count: 1 }), `${id}|${seed}|${ctx.refresh}`);
     const scene = state.data && state.data.scenes[0];
     if (state.status === "done" && !scene) return h(Empty, { id, innerRef: ref });
-    return h(Module, { id, innerRef: ref, title: scene ? Core.t(lang, "memory.ago", { when: Core.whenText(lang, scene.last_played_at, ctx.now) }) : Core.rowTitle(lang, id, env, null) },
+    const ago = scene && !slot.entry.title && !slot.entry.filter ? Core.t(lang, "memory.ago", { when: Core.whenText(lang, scene.last_played_at, ctx.now) }) : null;
+    return h(Module, { id, innerRef: ref, title: ago || titleOf(slot, env, null) },
       moduleBody(state, lang, null, () => h("div", { className: "stashboard-memory stashboard-scene", "data-scene": scene.id },
         h(SceneThumb, { scene }, h(Duration, { seconds: sceneDuration(scene) })),
         h("div", { className: "stashboard-memory-text" },
@@ -1220,6 +1312,7 @@
   function Surprise({ id, env, ctx }) {
     const lang = env.lang;
     const seed = Core.rowSeed(ctx.day, id, ctx.mix);
+    const slot = useSlot();
     const { ref, state } = useModuleData(() => loadLocalRow({ kind: "random" }, { ...ctx, seed, count: 1 }), `${id}|${seed}|${ctx.refresh}`);
     const scene = state.data && state.data.scenes[0];
     if (state.status === "done" && !scene) return h(Empty, { id, innerRef: ref });
@@ -1228,7 +1321,7 @@
       image ? h("div", { className: "stashboard-surprise-image", style: { backgroundImage: `url("${String(image).replace(/"/g, "%22")}")` } }) : null,
       moduleBody(state, lang, null, () => h("div", { className: "stashboard-surprise-content", "data-scene": scene.id },
         h("span", { className: "stashboard-surprise-dice", "aria-hidden": true }, "🎲"),
-        h("h2", null, Core.t(lang, "surprise.title")),
+        h(Heading, null, slot.entry.title || (slot.entry.filter ? titleOf(slot, env, null) : Core.t(lang, "surprise.title"))),
         h("p", { className: "stashboard-scene-meta" }, Core.t(lang, "surprise.sub")),
         h("div", { className: "stashboard-surprise-actions" },
           h(Link, { to: `/scenes/${scene.id}?autoplay=true`, className: "btn btn-primary stashboard-surprise-go" }, Core.t(lang, "action.go"))))));
@@ -1239,14 +1332,15 @@
     const lang = env.lang;
     const row = Core.parseRowId(id);
     const seed = Core.rowSeed(ctx.day, id, ctx.mix);
-    const count = Core.moduleSize(id).count;
+    const slot = useSlot();
+    const count = slot.size.count;
     const { ref, state } = useModuleData(
       () => (row.source === "curator" ? loadCuratorRow(row.lane, { ...ctx, seed, count }) : loadLocalRow(row, { ...ctx, seed, count })),
       `${id}|${seed}|${ctx.refresh}`);
     const data = state.data || {};
     if (state.status === "done" && !data.scenes.length) return h(Empty, { id, innerRef: ref });
     const href = row.source === "local" ? Core.localRowLink(row.kind, data.picked) : null;
-    return h(Module, { id, innerRef: ref, title: Core.rowTitle(lang, id, env, data.picked || null), about: Core.rowDescription(lang, id), href, label: Core.t(lang, "action.viewAll") },
+    return h(Module, { id, innerRef: ref, title: titleOf(slot, env, data.picked || null), href, label: Core.t(lang, "action.viewAll") },
       moduleBody(state, lang, null, () => h("div", { className: "stashboard-tile" }, data.scenes.map((scene) => h(MiniScene, { key: scene.id, scene })))));
   }
 
@@ -1256,7 +1350,8 @@
     const row = Core.parseRowId(id);
     const box = env.boxes.find((b) => b.host === row.host);
     const stasharr = useStasharr();
-    const size = Core.moduleSize(id);
+    const slot = useSlot();
+    const { size } = slot;
     const more = useMore(id, lang);
     const { ref, state } = useModuleData(() => loadBoxRow(row, box, { ...ctx, count: size.more || size.count }), `${id}|${ctx.day}|${ctx.refresh}|${ctx.hideOwned}`);
     if (!box) return null;
@@ -1265,7 +1360,7 @@
     if (state.status === "done" && !cards.length) return h(Empty, { id, innerRef: ref });
     const site = { href: box.site, target: "_blank", rel: "noopener noreferrer", className: "stashboard-view-all" };
     const chart = row.kind === "trending";
-    return h(Module, { id, innerRef: ref, title: Core.rowTitle(lang, id, env, null), extra: h("a", site, `↗ ${box.name}`) },
+    return h(Module, { id, innerRef: ref, title: titleOf(slot, env, null), extra: h("a", site, `↗ ${box.name}`) },
       moduleBody(state, lang, box, () => h(React.Fragment, null,
         chart
           ? h("div", { className: "stashboard-chart" }, cards.map((card, i) => h(ChartItem, { key: card.id, card, rank: i + 1, box, lang, stasharr })))
@@ -1283,8 +1378,9 @@
     const id = `radar:${performer.id}`;
     const since = Core.radarSince(performer);
     const seed = Core.rowSeed(ctx.day, id, ctx.mix);
+    const slot = useSlot();
     const more = useMore("radar", lang);
-    const { ref, state } = useModuleData(() => loadRadarRow(performer, env, { ...ctx, seed, count: Core.moduleSize("radar").more }), `${id}|${seed}|${ctx.refresh}`);
+    const { ref, state } = useModuleData(() => loadRadarRow(performer, env, { ...ctx, seed, count: slot.size.more }), `${id}|${seed}|${ctx.refresh}`);
     if (!since) return null;
 
     const data = state.data || {};
@@ -1308,7 +1404,7 @@
       ? h("button", { type: "button", className: "stashboard-view-all stashboard-radar-next", disabled: busy, title: Core.t(lang, "radar.next.title", { count }), onClick: onNext }, Core.t(lang, "radar.next"))
       : null;
 
-    return h(Module, { id, sizeOf: "radar", innerRef: ref, title: Core.rowTitle(lang, "radar", env, performer), extra: next, className: `stashboard-radar-row${decide ? " is-due" : ""}` },
+    return h(Module, { id, sizeOf: "radar", innerRef: ref, title: titleOf(slot, env, performer), extra: next, className: `stashboard-radar-row${decide ? " is-due" : ""}` },
       h("div", { className: "stashboard-radar" },
         h("div", { className: "stashboard-radar-profile" },
           h(Link, { to: `/performers/${performer.id}`, className: "stashboard-radar-portrait" },
@@ -1330,7 +1426,7 @@
           const local = data.scenes.slice(0, missing.length ? Math.max(want - missing.length, want / 2) : want);
           const cards = missing.slice(0, want - local.length);
           if (!local.length && !cards.length) return h(RowMessage, { text: Core.t(lang, "radar.empty") });
-          const total = Math.min(data.scenes.length + missing.length, Core.moduleSize("radar").more);
+          const total = Math.min(data.scenes.length + missing.length, slot.size.more);
           return h(React.Fragment, null,
             h("div", { className: "stashboard-radar-scenes" },
               local.map((scene) => h("div", { key: `l${scene.id}`, className: "stashboard-scene is-local", "data-scene": scene.id },
@@ -1375,7 +1471,7 @@
     useEffect(() => {
       if (state.status === "done" && !performer && left.length) pick(current || readStored(RADAR_LAST_KEY));
     }, [state.status, performer, left.length]);
-    if (!performer) return null;
+    if (!performer) return state.status === "done" && !left.length ? h(Empty, { id: "radar" }) : null;
     return h(Boundary, { key: performer.id, name: `radar ${performer.id}` },
       h(RadarProfile, {
         performer, count: left.length, env, ctx, decisionDays,
@@ -1408,6 +1504,7 @@
   // why it fits. ↻ goes on to the next.
   function DiscoverPick({ id, env, ctx }) {
     const lang = env.lang;
+    const slot = useSlot();
     const box = Core.stashdbBox(env);
     const stasharr = useStasharr();
     const acts = useCardActions(lang);
@@ -1415,14 +1512,14 @@
     const seed = Core.rowSeed(ctx.day, id, ctx.mix);
     // Not the first page: that's where "Made for you" starts.
     const page = 2 + ((seed + ctx.mix) % Core.DISCOVER_PAGES);
-    const { ref, state } = useModuleData(() => loadExpandScenes(box, "match", page, Core.moduleSize(id).count), `${id}|${page}|${ctx.refresh}`);
+    const { ref, state } = useModuleData(() => loadExpandScenes(box, "match", page, slot.size.count, slot.entry.filter), `${id}|${page}|${ctx.refresh}`);
     const cards = acts.visible((state.data && state.data.cards) || []);
     if (waitingForExpand(ctx) || (state.status === "done" && !cards.length)) return h(Empty, { id, innerRef: ref });
     const card = cards.length ? cards[(seed + index) % cards.length] : null;
     const next = cards.length > 1
       ? h("button", { type: "button", className: "stashboard-view-all stashboard-pick-next", onClick: () => setIndex(index + 1) }, Core.t(lang, "discover.next"))
       : null;
-    return h(Module, { id, innerRef: ref, title: Core.rowTitle(lang, id, env, null), extra: next, className: "stashboard-pick" },
+    return h(Module, { id, innerRef: ref, title: titleOf(slot, env, null), extra: next, className: "stashboard-pick" },
       moduleBody(state, lang, box, () => {
         const download = stasharr ? Core.downloadLink(card, box) : null;
         const external = { href: card.url, ...EXTERNAL };
@@ -1442,43 +1539,50 @@
       }));
   }
 
+  // Stash-box performers as faces; 🏹 hunts their scenes.
+  function FaceGrid({ faces, lang, ctx }) {
+    return h("div", { className: "stashboard-faces" },
+      faces.map((f) => h("div", { key: f.id, className: "stashboard-face", "data-face": f.id },
+        h("a", { href: f.url, ...EXTERNAL, className: "stashboard-face-image" },
+          f.image ? h("img", { src: f.image, alt: "", loading: "lazy", referrerPolicy: "no-referrer", onError: hideBroken }) : h("span", { className: "stashboard-face-initial" }, f.name.slice(0, 1))),
+        h("a", { href: f.url, ...EXTERNAL, className: "stashboard-face-name", title: f.name }, f.name),
+        f.why ? h("div", { className: "stashboard-face-why", title: f.why }, f.why) : null,
+        ctx.huntFor
+          ? h("button", { type: "button", className: "stashboard-chip stashboard-face-hunt", title: Core.t(lang, "discover.hunt.go.title"), onClick: () => ctx.huntFor({ id: f.id, name: f.name, image: f.image }) }, Core.t(lang, "discover.hunt.go"))
+          : null)));
+  }
+
   // Performers Curator thinks you'd like, from StashDB; 🏹 hunts their scenes.
   function DiscoverFaces({ id, env, ctx }) {
     const lang = env.lang;
+    const slot = useSlot();
     const box = Core.stashdbBox(env);
     const more = useMore(id, lang);
     const [roll, setRoll] = useState(0);
     const page = Core.discoverPage(Core.rowSeed(ctx.day, id, 0), ctx.mix + roll);
-    const { ref, state } = useModuleData(() => loadExpandPerformers(box, page, Core.moduleSize(id).more), `${id}|${page}|${ctx.refresh}`);
+    const { ref, state } = useModuleData(() => loadExpandPerformers(box, page, slot.size.more), `${id}|${page}|${ctx.refresh}`);
     const all = (state.data && state.data.faces) || [];
     if (waitingForExpand(ctx) || (state.status === "done" && !all.length)) return h(Empty, { id, innerRef: ref });
-    return h(Module, { id, innerRef: ref, title: Core.rowTitle(lang, id, env, null), extra: h(Reroll, { lang, onClick: () => setRoll(roll + 1) }) },
+    return h(Module, { id, innerRef: ref, title: titleOf(slot, env, null), extra: h(Reroll, { lang, onClick: () => setRoll(roll + 1) }) },
       moduleBody(state, lang, box, () => h(React.Fragment, null,
-        h("div", { className: "stashboard-faces" },
-          all.slice(0, more.shown).map((f) => h("div", { key: f.id, className: "stashboard-face", "data-face": f.id },
-            h("a", { href: f.url, ...EXTERNAL, className: "stashboard-face-image" },
-              f.image ? h("img", { src: f.image, alt: "", loading: "lazy", referrerPolicy: "no-referrer", onError: hideBroken }) : h("span", { className: "stashboard-face-initial" }, f.name.slice(0, 1))),
-            h("a", { href: f.url, ...EXTERNAL, className: "stashboard-face-name", title: f.name }, f.name),
-            f.why ? h("div", { className: "stashboard-face-why", title: f.why }, f.why) : null,
-            ctx.huntFor
-              ? h("button", { type: "button", className: "stashboard-chip stashboard-face-hunt", title: Core.t(lang, "discover.hunt.go.title"), onClick: () => ctx.huntFor({ id: f.id, name: f.name, image: f.image }) }, Core.t(lang, "discover.hunt.go"))
-              : null))),
+        h(FaceGrid, { faces: all.slice(0, more.shown), lang, ctx }),
         more.button(all.length))));
   }
 
   // Curator's best StashDB matches as cards, with 📌 and ✕; 🎲 shows others.
   function DiscoverMatches({ id, env, ctx }) {
     const lang = env.lang;
+    const slot = useSlot();
     const box = Core.stashdbBox(env);
     const stasharr = useStasharr();
     const acts = useCardActions(lang);
     const more = useMore(id, lang);
     const [roll, setRoll] = useState(0);
     const page = Core.discoverPage(Core.rowSeed(ctx.day, id, 0), ctx.mix + roll);
-    const { ref, state } = useModuleData(() => loadExpandScenes(box, "match", page, Core.moduleSize(id).more), `${id}|${page}|${ctx.refresh}`);
+    const { ref, state } = useModuleData(() => loadExpandScenes(box, "match", page, slot.size.more, slot.entry.filter), `${id}|${page}|${ctx.refresh}`);
     const all = acts.visible((state.data && state.data.cards) || []);
     if (waitingForExpand(ctx) || (state.status === "done" && !all.length)) return h(Empty, { id, innerRef: ref });
-    return h(Module, { id, innerRef: ref, title: Core.rowTitle(lang, id, env, null), extra: h(Reroll, { lang, onClick: () => setRoll(roll + 1) }) },
+    return h(Module, { id, innerRef: ref, title: titleOf(slot, env, null), extra: h(Reroll, { lang, onClick: () => setRoll(roll + 1) }) },
       moduleBody(state, lang, box, () => h(React.Fragment, null,
         h("div", { className: "stashboard-tile" }, all.slice(0, more.shown).map((card) => h(BoxCard, { key: card.id, card, box, lang, stasharr, actions: acts.actions(card) }))),
         more.button(all.length))));
@@ -1487,18 +1591,19 @@
   // Newest first: what came out on StashDB lately that fits you.
   function DiscoverFresh({ id, env, ctx }) {
     const lang = env.lang;
+    const slot = useSlot();
     const box = Core.stashdbBox(env);
     const stasharr = useStasharr();
     const acts = useCardActions(lang);
     const more = useMore(id, lang);
-    const { ref, state } = useModuleData(() => loadExpandScenes(box, "newest", 1, Core.moduleSize(id).more), `${id}|${ctx.refresh}`);
+    const { ref, state } = useModuleData(() => loadExpandScenes(box, "newest", 1, slot.size.more, slot.entry.filter), `${id}|${ctx.refresh}`);
     const all = acts.visible((state.data && state.data.cards) || []);
     if (waitingForExpand(ctx) || (state.status === "done" && !all.length)) return h(Empty, { id, innerRef: ref });
     const when = (card) => {
       const d = card.date ? new Date(`${card.date}T00:00:00`) : null;
       return d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString(lang, { day: "numeric", month: "short" }) : "–";
     };
-    return h(Module, { id, innerRef: ref, title: Core.rowTitle(lang, id, env, null), extra: h("a", { href: `${box.site}/scenes`, ...EXTERNAL, className: "stashboard-view-all" }, `↗ ${box.name}`) },
+    return h(Module, { id, innerRef: ref, title: titleOf(slot, env, null), extra: h("a", { href: `${box.site}/scenes`, ...EXTERNAL, className: "stashboard-view-all" }, `↗ ${box.name}`) },
       moduleBody(state, lang, box, () => h(React.Fragment, null,
         h("div", { className: "stashboard-chart stashboard-fresh" },
           all.slice(0, more.shown).map((card) => h(ChartItem, { key: card.id, card, rank: when(card), box, lang, stasharr, actions: acts.actions(card) }))),
@@ -1509,13 +1614,14 @@
   // StashDB. 🎲 takes another one you watched.
   function DiscoverLike({ id, env, ctx }) {
     const lang = env.lang;
+    const slot = useSlot();
     const box = Core.stashdbBox(env);
     const stasharr = useStasharr();
     const acts = useCardActions(lang);
     const more = useMore(id, lang);
     const [roll, setRoll] = useState(0);
     const seed = Core.rowSeed(ctx.day, id, ctx.mix + roll * 1000);
-    const { ref, state } = useModuleData(() => loadLike(box, seed, Core.moduleSize(id).more), `${id}|${seed}|${ctx.refresh}`);
+    const { ref, state } = useModuleData(() => loadLike(box, seed, slot.size.more), `${id}|${seed}|${ctx.refresh}`);
     const data = state.data || {};
     const cards = acts.visible(data.cards || []);
     const scenes = data.scenes || [];
@@ -1523,7 +1629,7 @@
     const source = data.source;
     return h(Module, {
       id, innerRef: ref,
-      title: Core.rowTitle(lang, id, env, source ? { name: Core.sceneTitle(source) } : null),
+      title: titleOf(slot, env, source ? { name: Core.sceneTitle(source) } : null),
       extra: h(Reroll, { lang, onClick: () => setRoll(roll + 1) })
     },
       moduleBody(state, lang, box, () => {
@@ -1553,14 +1659,20 @@
   // from, anyone else by searching StashDB.
   function DiscoverHunt({ id, env, ctx }) {
     const lang = env.lang;
+    const slot = useSlot();
     const box = Core.stashdbBox(env);
     const stasharr = useStasharr();
     const more = useMore(id, lang);
     const ref = useRef(null);
     const near = useNearScreen(ref);
-    const targetsState = useRowData(() => loadHuntTargets(box), `${id}|targets|${ctx.refresh}`, near);
+    // Narrowed to a performer, it hunts just that one.
+    const only = slot.entry.filter && slot.entry.filter.performer;
+    const targetsState = useRowData(() => (only ? Promise.resolve([]) : loadHuntTargets(box)), `${id}|targets|${ctx.refresh}`, near);
     const targets = targetsState.data || [];
-    const target = ctx.hunt || Core.seededPick(targets, Core.rowSeed(ctx.day, id, ctx.mix));
+    const onlyId = only && Core.stashIdFor(only, box);
+    const target = only
+      ? (onlyId ? { id: onlyId, name: only.name, image: only.image_path || null } : null)
+      : ctx.hunt || Core.seededPick(targets, Core.rowSeed(ctx.day, id, ctx.mix));
     const hunt = useRowData(() => loadHunt(box, target, ctx), `${id}|${target && target.id}|${ctx.refresh}`, near && !!target);
     const [query, setQuery] = useState("");
     const [found, setFound] = useState([]);
@@ -1593,8 +1705,8 @@
         h("div", { className: "stashboard-tile" }, cards.slice(0, more.shown).map((card) => h(BoxCard, { key: card.id, card, box, lang, stasharr }))),
         more.button(cards.length));
     }
-    return h(Module, { id, innerRef: ref, title: Core.rowTitle(lang, id, env, null) },
-      h("div", { className: "stashboard-hunt-bar" },
+    return h(Module, { id, innerRef: ref, title: titleOf(slot, env, null) },
+      only ? null : h("div", { className: "stashboard-hunt-bar" },
         h("div", { className: "stashboard-hunt-targets" },
           chips.map((t) => h("button", {
             key: t.id, type: "button", "data-target": t.id,
@@ -1620,6 +1732,7 @@
   // What you pinned with 📌, until you take it off again.
   function DiscoverShortlist({ id, env, ctx }) {
     const lang = env.lang;
+    const slot = useSlot();
     const box = Core.stashdbBox(env);
     const stasharr = useStasharr();
     const acts = useCardActions(lang);
@@ -1630,42 +1743,334 @@
       window.addEventListener(SHORTLIST_EVENT, changed);
       return () => window.removeEventListener(SHORTLIST_EVENT, changed);
     }, []);
-    const { ref, state } = useModuleData(() => loadShortlist(box, Core.moduleSize(id).more), `${id}|${version}|${ctx.refresh}`);
+    const { ref, state } = useModuleData(() => loadShortlist(box, slot.size.more), `${id}|${version}|${ctx.refresh}`);
     const all = acts.visible((state.data && state.data.cards) || []).filter((c) => acts.shortlisted(c));
     if (state.status === "done" && !all.length) return h(Empty, { id, innerRef: ref });
-    return h(Module, { id, innerRef: ref, title: Core.rowTitle(lang, id, env, null) },
+    return h(Module, { id, innerRef: ref, title: titleOf(slot, env, null) },
       moduleBody(state, lang, box, () => h(React.Fragment, null,
         h("div", { className: "stashboard-tile" }, all.slice(0, more.shown).map((card) => h(BoxCard, { key: card.id, card, box, lang, stasharr, actions: acts.actions(card) }))),
         more.button(all.length))));
   }
 
+  // Performers from your library like one of your favourites (Curator's
+  // Similar), or like the one the module is narrowed to.
+  function SimilarPerformers({ id, env, ctx }) {
+    const lang = env.lang;
+    const slot = useSlot();
+    const [roll, setRoll] = useState(0);
+    const seed = Core.rowSeed(ctx.day, id, ctx.mix + roll * 1000);
+    const { ref, state } = useModuleData(() => loadSimilarPerformers(seed, slot.entry.filter, slot.size.count), `${id}|${seed}|${ctx.refresh}`);
+    const data = state.data || {};
+    const people = data.people || [];
+    if (state.status === "done" && !data.source) return h(Empty, { id, innerRef: ref });
+    return h(Module, { id, innerRef: ref, title: titleOf(slot, env, data.source || null), extra: slot.entry.filter ? null : h(Reroll, { lang, onClick: () => setRoll(roll + 1) }) },
+      moduleBody(state, lang, null, () => (people.length
+        ? h("div", { className: "stashboard-faces" }, people.map((p) => h("div", { key: p.id, className: "stashboard-face", "data-face": p.id },
+          h(Link, { to: `/performers/${p.id}`, className: "stashboard-face-image" },
+            p.image_path ? h("img", { src: p.image_path, alt: "", loading: "lazy", onError: hideBroken }) : h("span", { className: "stashboard-face-initial" }, p.name.slice(0, 1))),
+          h(Link, { to: `/performers/${p.id}`, className: "stashboard-face-name", title: p.name }, p.name),
+          h("div", { className: "stashboard-face-why" }, Core.t(lang, "similar.scenes", { count: p.scene_count })))))
+        : h(RowMessage, { text: Core.t(lang, "similar.none") }))));
+  }
+
+  function History({ id, env, ctx }) {
+    const lang = env.lang;
+    const slot = useSlot();
+    const { ref, state } = useModuleData(() => loadHistory(slot.size.count), `${id}|${ctx.refresh}`);
+    if (state.status === "done" && !state.data.scenes.length) return h(Empty, { id, innerRef: ref });
+    return h(Module, { id, innerRef: ref, title: titleOf(slot, env, null) },
+      moduleBody(state, lang, null, (data) => h("div", { className: "stashboard-tile" }, data.scenes.map((scene) => h(MiniScene, {
+        key: scene.id, scene, meta: Core.t(lang, "history.when", { when: Core.whenText(lang, data.shown[scene.id], ctx.now) })
+      })))));
+  }
+
+  // On StashDB: performers like one of yours; 🏹 hunts their scenes.
+  function DiscoverSimilarPerformers({ id, env, ctx }) {
+    const lang = env.lang;
+    const slot = useSlot();
+    const box = Core.stashdbBox(env);
+    const more = useMore(id, lang);
+    const [roll, setRoll] = useState(0);
+    const seed = Core.rowSeed(ctx.day, id, ctx.mix + roll * 1000);
+    const { ref, state } = useModuleData(() => loadSimilarOnBox(box, seed, slot.entry.filter), `${id}|${seed}|${ctx.refresh}`);
+    const data = state.data || {};
+    const all = data.faces || [];
+    if (waitingForExpand(ctx) || (state.status === "done" && !data.source)) return h(Empty, { id, innerRef: ref });
+    return h(Module, { id, innerRef: ref, title: titleOf(slot, env, data.source || null), extra: slot.entry.filter ? null : h(Reroll, { lang, onClick: () => setRoll(roll + 1) }) },
+      moduleBody(state, lang, box, () => (all.length
+        ? h(React.Fragment, null, h(FaceGrid, { faces: all.slice(0, more.shown), lang, ctx }), more.button(Math.min(all.length, slot.size.more)))
+        : h(RowMessage, { text: Core.t(lang, "similar.none") }))));
+  }
+
   const DISCOVER_MODULES = {
+    performers_like: DiscoverSimilarPerformers,
     pick: DiscoverPick, faces: DiscoverFaces, matches: DiscoverMatches, like: DiscoverLike,
     fresh: DiscoverFresh, hunt: DiscoverHunt, shortlist: DiscoverShortlist
   };
 
   function moduleFor(id, env, ctx, settings) {
     const row = Core.parseRowId(id);
+    if (row.source === "teaser") return h(DiscoverTeaser, { env, ctx });
     if (row.source === "discover") return h(DISCOVER_MODULES[row.kind], { id, env, ctx });
     if (row.source === "spotlight") return h(Spotlight, { env, ctx });
     if (row.source === "radar") return h(RadarModule, { env, ctx, decisionDays: settings.radarDecisionDays });
     if (row.source === "bubbles") return h(Bubbles, { id, env, ctx });
     if (row.source === "box") return h(BoxModule, { id, env, ctx });
-    if (id === "curator:for_you") return h(TopFive, { id, env, ctx });
+    if (row.source === "more") return h(row.kind === "history" ? History : SimilarPerformers, { id, env, ctx });
+    if (row.source === "curator" && row.lane === "for_you") return h(TopFive, { id, env, ctx });
     const special = { continue: UpNext, tag_of_the_day: TagTile, studio_spotlight: StudioTile, rediscover: Memory, random: Surprise };
     if (row.source === "local" && special[row.kind]) return h(special[row.kind], { id, env, ctx });
     return h(SceneTile, { id, env, ctx });
   }
 
   /* ------------------------------------------------------------------ *
-   * Customise dialog                                                    *
+   * Slots: a module's place in the grid                                 *
    * ------------------------------------------------------------------ */
 
-  function sourceLabel(lang, id, env) {
+  function Slot({ entry, env, ctx, settings, grow, editor, onEmpty }) {
+    const [wide, setWide] = useState(false);
+    const [empty, setEmptyState] = useState(false);
+    const setEmpty = useCallback((value) => {
+      setEmptyState(value);
+      onEmpty(entry.id, value);
+    }, [entry.id]);
+    useEffect(() => () => onEmpty(entry.id, false), [entry.id]);
+    const slot = { entry, lang: env.lang, size: Core.moduleSize(entry.id, entry), setEmpty, setWide };
+    // Another count or filter is another module: it loads afresh.
+    const key = `${ctx.mix}|${ctx.refresh}|${entry.count}|${JSON.stringify(entry.filter || null)}`;
+    const drop = editor && editor.drag && editor.drag.target && editor.drag.target.id === entry.id
+      ? (editor.drag.target.after ? " is-drop-after" : " is-drop-before") : "";
+    const dragged = editor && editor.drag && editor.drag.id === entry.id ? " is-dragged" : "";
+    return h("div", {
+      className: `stashboard-slot${empty ? " is-empty" : ""}${grow ? " is-grow" : ""}${drop}${dragged}`,
+      style: { "--span": wide && !editor ? 12 : entry.span },
+      "data-slot": entry.id
+    },
+      editor ? h(EditBar, { entry, env, editor }) : null,
+      h("div", { className: "stashboard-slot-body" },
+        h(SlotContext.Provider, { value: slot },
+          h(Boundary, { key, name: entry.id }, moduleFor(entry.id, env, { ...ctx, filter: entry.filter || null }, settings)))),
+      editor && empty ? h("div", { className: "stashboard-slot-placeholder" }, Core.t(env.lang, "edit.empty")) : null,
+      editor
+        ? [-1, 1].map((side) => h("span", {
+          key: side,
+          className: `stashboard-resize is-${side < 0 ? "left" : "right"}`,
+          title: Core.t(env.lang, "edit.resize"),
+          "aria-hidden": true,
+          onPointerDown: (e) => editor.startResize(e, entry, side)
+        }))
+        : null);
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Editing the page                                                    *
+   * ------------------------------------------------------------------ */
+
+  function EditBar({ entry, env, editor }) {
+    const lang = env.lang;
+    const title = Core.entryTitle(lang, entry, env, null);
+    const theme = Core.moduleTheme(entry.id);
+    const [lo, hi] = Core.countRange(entry.id);
+    const step = hi > 40 ? 4 : 1;
+    const banner = entry.id === "teaser";
+    const button = (name, label, text, onClick, disabled) => h("button", {
+      type: "button", className: `stashboard-edit-button is-${name}`, title: label, "aria-label": `${label}: ${title}`, disabled, onClick
+    }, text);
+    const stepper = (name, text, label, fewer, more, value, min, max, by) => h("span", { className: `stashboard-edit-stepper is-${name}` },
+      button(`${name}-down`, Core.t(lang, fewer), "−", () => editor.update(entry.id, { [name]: Math.max(min, value - by) }), value <= min),
+      h("span", { title: label }, text),
+      button(`${name}-up`, Core.t(lang, more), "+", () => editor.update(entry.id, { [name]: Math.min(max, value + by) }), value >= max));
+    return h("div", { className: "stashboard-edit-bar" },
+      h("button", {
+        type: "button", className: "stashboard-edit-drag", title: Core.t(lang, "edit.drag"),
+        onPointerDown: (e) => editor.startDrag(e, entry.id, title)
+      }, h("span", { "aria-hidden": true }, "⠿"), h("span", { className: "stashboard-edit-name" }, `${theme ? `${theme.icon} ` : ""}${title}`)),
+      h("span", { className: "stashboard-edit-tools" },
+        stepper("span", `↔ ${entry.span}/12`, Core.t(lang, "edit.width", { span: entry.span }), "edit.narrower", "edit.wider", entry.span, Core.minSpan(entry.id), 12, 1),
+        lo < hi ? stepper("count", `# ${entry.count}`, Core.t(lang, "edit.entries", { count: entry.count }), "edit.fewer", "edit.more", entry.count, lo, hi, step) : null,
+        button("earlier", Core.t(lang, "edit.earlier"), "←", () => editor.step(entry.id, -1)),
+        button("later", Core.t(lang, "edit.later"), "→", () => editor.step(entry.id, 1)),
+        banner ? null : button("tab", Core.t(lang, entry.tab === "library" ? "edit.toDiscover" : "edit.toHome"), Core.t(lang, entry.tab === "library" ? "edit.toDiscover" : "edit.toHome"),
+          () => editor.move(entry.id, { tab: entry.tab === "library" ? "discover" : "library", id: null })),
+        banner || entry.id === "spotlight" ? null : button("settings", Core.t(lang, "edit.settings"), "⚙", () => editor.settings(entry.id)),
+        button("remove", Core.t(lang, "edit.remove"), "✕", () => editor.remove(entry.id))));
+  }
+
+  const TAB_ZONES = { home: "library", discover: "discover" };
+
+  // What's under the pointer while a box is dragged: a place next to
+  // another box, the end of the grid, or a tab.
+  function dropTarget(x, y, draggedId) {
+    const el = document.elementFromPoint(x, y);
+    if (!el) return null;
+    const tab = el.closest(".stashboard-tabs [data-tab]");
+    if (tab) return { tab: TAB_ZONES[tab.getAttribute("data-tab")], id: null, onTab: true };
+    const grid = el.closest("[data-grid]");
+    if (!grid) return null;
+    const zone = grid.getAttribute("data-grid");
+    const slot = el.closest("[data-slot]");
+    if (!slot) return { tab: zone, id: null };
+    const id = slot.getAttribute("data-slot");
+    if (id === draggedId) return null;
+    const rect = slot.getBoundingClientRect();
+    // A box as wide as the page has others above and below it, not beside.
+    const full = rect.width > grid.clientWidth * 0.9;
+    return { tab: zone, id, after: full ? y > rect.top + rect.height / 2 : x > rect.left + rect.width / 2 };
+  }
+
+  const SCROLL_EDGE = 70;
+  const SCROLL_STEP = 18;
+
+  // Calls `move` with every pointer position until the button is let go
+  // (`end(true)`) or the drag is called off (`end(false)`).
+  function trackPointer(move, end) {
+    const stop = (done) => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("keydown", key);
+      end(done);
+    };
+    const up = () => stop(true);
+    const cancel = () => stop(false);
+    const key = (e) => { if (e.key === "Escape") stop(false); };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
+    window.addEventListener("keydown", key);
+    return () => stop(false);
+  }
+
+  // Dragging boxes (mouse, pen and touch alike) and their edges.
+  function useDragging(onDrop, onResize) {
+    const [drag, setDrag] = useState(null);
+    const cancel = useRef(null);
+    useEffect(() => () => { if (cancel.current) cancel.current(); }, []);
+
+    const startDrag = (e, id, label) => {
+      if (e.button > 0) return;
+      e.preventDefault();
+      const start = { x: e.clientX, y: e.clientY };
+      let point = start;
+      let moved = false;
+      let current = { id, label, x: start.x, y: start.y, target: null };
+      const aim = () => {
+        current = { ...current, x: point.x, y: point.y, target: moved ? dropTarget(point.x, point.y, id) : null };
+        setDrag(current);
+      };
+      const scroll = setInterval(() => {
+        const dy = !moved ? 0 : point.y < SCROLL_EDGE ? -SCROLL_STEP : point.y > window.innerHeight - SCROLL_EDGE ? SCROLL_STEP : 0;
+        if (!dy || (current.target && current.target.onTab)) return;
+        window.scrollBy(0, dy);
+        aim();
+      }, 30);
+      cancel.current = trackPointer((ev) => {
+        point = { x: ev.clientX, y: ev.clientY };
+        moved = moved || Math.abs(point.x - start.x) + Math.abs(point.y - start.y) > 6;
+        aim();
+      }, (done) => {
+        clearInterval(scroll);
+        cancel.current = null;
+        setDrag(null);
+        if (done && current.target) onDrop(id, current.target);
+      });
+      setDrag(current);
+    };
+
+    const startResize = (e, entry, side) => {
+      if (e.button > 0) return;
+      e.preventDefault();
+      const grid = e.currentTarget.closest("[data-grid]");
+      const width = grid.clientWidth;
+      const gap = parseFloat(window.getComputedStyle(grid).columnGap) || 0;
+      const x = e.clientX;
+      cancel.current = trackPointer(
+        (ev) => onResize(entry.id, Core.spanAt(entry.id, entry.span, side * (ev.clientX - x), width, gap)),
+        (done) => {
+          cancel.current = null;
+          if (!done) onResize(entry.id, entry.span);
+        });
+    };
+
+    return { drag, startDrag, startResize };
+  }
+
+  // Looking up a tag, studio or performer to narrow a module to. For a
+  // stash-box module only those linked to that box.
+  const PICKER_QUERIES = {
+    tag: { root: "findTags", list: "tags", type: "TagFilterType", arg: "tag_filter", fields: "id name" },
+    studio: { root: "findStudios", list: "studios", type: "StudioFilterType", arg: "studio_filter", fields: "id name stash_ids { endpoint stash_id }" },
+    performer: { root: "findPerformers", list: "performers", type: "PerformerFilterType", arg: "performer_filter", fields: "id name image_path stash_ids { endpoint stash_id }" }
+  };
+
+  async function searchEntities(kind, q, box) {
+    const spec = PICKER_QUERIES[kind];
+    const data = await stashQuery(
+      `query StashboardPick($filter: FindFilterType, $f: ${spec.type}) { ${spec.root}(filter: $filter, ${spec.arg}: $f) { ${spec.list} { ${spec.fields} } } }`,
+      { filter: { q, per_page: 12, sort: "name", direction: "ASC" }, f: box ? { stash_id_endpoint: { endpoint: box.endpoint, modifier: "NOT_NULL" } } : {} });
+    return data[spec.root][spec.list];
+  }
+
+  function EntityPicker({ kind, box, lang, value, onChange }) {
+    const [query, setQuery] = useState("");
+    const [found, setFound] = useState(null);
+    const [focus, setFocus] = useState(false);
+    useEffect(() => {
+      if (!focus) return undefined;
+      let current = true;
+      const timer = setTimeout(() => {
+        searchEntities(kind, query.trim(), box).then(
+          (list) => current && setFound(list),
+          (e) => { console.warn(LOG, "Search failed:", e.message); if (current) setFound([]); });
+      }, 250);
+      return () => { current = false; clearTimeout(timer); };
+    }, [query, focus]);
+    const label = Core.t(lang, `edit.filter.${kind}`);
+    return h("div", { className: "stashboard-picker", "data-picker": kind },
+      h("span", { className: "stashboard-picker-label" }, label),
+      value
+        ? h("span", { className: "stashboard-picker-value" }, value.name,
+          h("button", { type: "button", className: "stashboard-icon-button", title: Core.t(lang, "edit.filter.clear"), "aria-label": `${Core.t(lang, "edit.filter.clear")}: ${label}`, onClick: () => onChange(null) }, "✕"))
+        : h("div", { className: "stashboard-picker-search" },
+          h("input", { type: "search", className: "form-control form-control-sm", placeholder: Core.t(lang, "edit.filter.search"), "aria-label": label, value: query, onFocus: () => setFocus(true), onChange: (e) => setQuery(e.target.value) }),
+          found
+            ? (found.length
+              ? h("ul", { className: "stashboard-picker-found" }, found.map((item) => h("li", { key: item.id },
+                h("button", { type: "button", onClick: () => { setFound(null); setQuery(""); setFocus(false); onChange(item); } }, item.name))))
+              : h("p", { className: "stashboard-picker-none" }, Core.t(lang, "edit.filter.none")))
+            : null));
+  }
+
+  // A box's own title, and what it's narrowed to.
+  function BoxSettings({ entry, env, onClose, onApply }) {
+    const lang = env.lang;
+    const [title, setTitle] = useState(entry.title || "");
+    const [filter, setFilter] = useState(entry.filter || {});
+    const kinds = Core.filterKinds(entry.id);
+    const filterBox = Core.filterBox(entry.id, env);
+    return h(Modal, { show: true, onHide: onClose, className: "stashboard-box-settings" },
+      h(Modal.Header, { closeButton: true }, h(Modal.Title, null, Core.entryTitle(lang, entry, env, null))),
+      h(Modal.Body, null,
+        h(Form.Group, null,
+          h(Form.Label, null, Core.t(lang, "edit.name")),
+          h("input", { type: "text", className: "form-control stashboard-box-title", maxLength: 80, value: title, placeholder: Core.t(lang, "edit.name.hint"), onChange: (e) => setTitle(e.target.value) })),
+        kinds.length ? h("h6", null, Core.t(lang, "edit.filter")) : null,
+        kinds.length && filterBox ? h("p", { className: "text-muted" }, Core.t(lang, "edit.filter.box", { box: filterBox.name })) : null,
+        kinds.map((kind) => h(EntityPicker, {
+          key: kind, kind, box: filterBox, lang, value: filter[kind],
+          onChange: (value) => setFilter((f) => ({ ...f, [kind]: value }))
+        }))),
+      h(Modal.Footer, null,
+        h(Button, { variant: "secondary", onClick: onClose }, Core.t(lang, "action.cancel")),
+        h(Button, { variant: "primary", className: "stashboard-box-apply", onClick: () => onApply({ title, filter }) }, Core.t(lang, "edit.done"))));
+  }
+
+  function groupOf(lang, id, env) {
     const row = Core.parseRowId(id);
-    if (row.source === "curator") return Core.t(lang, "source.curator");
-    if (row.source === "radar") return Core.t(lang, "source.radar");
+    if (row.source === "curator" || row.source === "more") return Core.t(lang, "source.curator");
     if (row.source === "discover") return Core.t(lang, "source.discover");
+    if (row.source === "radar") return Core.t(lang, "source.radar");
+    if (row.source === "teaser") return Core.t(lang, "source.teaser");
     if (row.source === "box") {
       const box = env.boxes.find((b) => b.host === row.host);
       return Core.t(lang, "source.box", { box: box ? box.name : row.host });
@@ -1673,74 +2078,42 @@
     return Core.t(lang, "source.local");
   }
 
-  function Customise({ state, onClose, onSave }) {
-    const { env } = state;
+  // Every kind of box there is, by source.
+  function Catalog({ layout, env, onAdd, onClose }) {
     const lang = env.lang;
-    const available = new Set(Core.availableRows(env));
-    const [rows, setRows] = useState(() => state.layout.map((r) => ({ ...r })));
-    const [saving, setSaving] = useState(false);
-    const shown = rows.filter((r) => available.has(r.id));
+    const groups = new Map();
+    for (const id of Core.availableRows(env)) {
+      const name = groupOf(lang, id, env);
+      if (!groups.has(name)) groups.set(name, []);
+      groups.get(name).push(id);
+    }
+    return h(Modal, { show: true, onHide: onClose, size: "lg", className: "stashboard-catalog", scrollable: true },
+      h(Modal.Header, { closeButton: true }, h(Modal.Title, null, Core.t(lang, "edit.catalog"))),
+      h(Modal.Body, null, [...groups].map(([name, ids]) => h(React.Fragment, { key: name },
+        h("h6", null, name),
+        h("ul", { className: "stashboard-catalog-list" }, ids.map((id) => {
+          const theme = Core.moduleTheme(id);
+          const there = layout.some((e) => e.on && Core.baseId(e.id) === id);
+          const addable = Core.canAdd(layout, id);
+          return h("li", { key: id, "data-kind": id },
+            h("span", { className: "stashboard-catalog-icon", "aria-hidden": true }, theme ? theme.icon : "▣"),
+            h("span", { className: "stashboard-catalog-text" },
+              h("strong", null, Core.rowTitle(lang, id, env, null)),
+              h("span", null, Core.rowDescription(lang, id))),
+            there ? h("span", { className: "stashboard-catalog-on" }, Core.t(lang, "edit.catalog.on")) : null,
+            addable
+              ? h(Button, { variant: there ? "secondary" : "primary", size: "sm", onClick: () => onAdd(id) }, Core.t(lang, there ? "edit.catalog.again" : "edit.catalog.add"))
+              : null);
+        }))))));
+  }
 
-    // Rows move within their zone; the zones themselves stay in place.
-    const move = (id, dir) => setRows((list) => {
-      const visible = list.filter((r) => available.has(r.id) && Core.rowZone(r.id) === Core.rowZone(id));
-      const i = visible.findIndex((r) => r.id === id);
-      const j = i + dir;
-      if (i < 0 || j < 0 || j >= visible.length) return list;
-      const next = list.slice();
-      const a = next.indexOf(visible[i]);
-      const b = next.indexOf(visible[j]);
-      [next[a], next[b]] = [next[b], next[a]];
-      return next;
-    });
-    const toggle = (id) => setRows((list) => list.map((r) => (r.id === id ? { ...r, on: !r.on } : r)));
-    const save = async () => {
-      setSaving(true);
-      try {
-        await onSave(rows);
-      } finally {
-        setSaving(false);
-      }
-    };
-
-    const hints = [];
-    if (!env.boxes.length && !env.disableExternal) hints.push(Core.t(lang, "customise.noBoxes"));
-    if (env.unsupported.length) hints.push(Core.t(lang, "customise.unsupported", { known: Core.KNOWN_BOXES.map((b) => b.name).join(", "), names: env.unsupported.join(", ") }));
-
-    return h(Modal, { show: true, onHide: onClose, size: "lg", className: "stashboard-customise", scrollable: true },
-      h(Modal.Header, { closeButton: true }, h(Modal.Title, null, Core.t(lang, "customise.title"))),
-      h(Modal.Body, null,
-        h("p", { className: "text-muted" }, Core.t(lang, "customise.hint")),
-        hints.map((text, i) => h("p", { key: i, className: "stashboard-customise-hint" }, text)),
-        Core.ZONES.map((zone) => {
-          const inZone = shown.filter((r) => Core.rowZone(r.id) === zone);
-          if (!inZone.length) return null;
-          return h(React.Fragment, { key: zone },
-            h("h6", { className: `stashboard-customise-zone is-${zone}` }, Core.t(lang, `zone.${zone}`)),
-            h("ul", { className: "stashboard-customise-list", "data-zone": zone },
-              inZone.map((r, i) => h("li", { key: r.id, className: r.on ? "" : "is-off", "data-row": r.id },
-                h(Form.Check, {
-                  type: "switch",
-                  id: `stashboard-row-${r.id}`,
-                  checked: r.on,
-                  onChange: () => toggle(r.id),
-                  label: Core.rowTitle(lang, r.id, env, null)
-                }),
-                h("span", { className: "stashboard-customise-source" }, sourceLabel(lang, r.id, env)),
-                h("span", { className: "stashboard-customise-move" },
-                  h(Button, { variant: "secondary", size: "sm", disabled: i === 0, title: Core.t(lang, "action.up"), "aria-label": Core.t(lang, "action.up"), onClick: () => move(r.id, -1) }, "↑"),
-                  h(Button, { variant: "secondary", size: "sm", disabled: i === inZone.length - 1, title: Core.t(lang, "action.down"), "aria-label": Core.t(lang, "action.down"), onClick: () => move(r.id, 1) }, "↓"))))));
-        })),
-      h("div", { className: "stashboard-notice" },
-        h("p", null, "Copyright 2026 appeasing7597 — ", h("a", { href: "https://github.com/appeasing7597/stashboard", target: "_blank", rel: "noopener noreferrer" }, "github.com/appeasing7597/stashboard")),
-        h("p", null, h("strong", null, "This software is vibecoded."), " It was written end to end by an AI (Claude) from natural-language prompts. No human wrote or reviewed the code by hand. It ships with automated tests but no warranty."),
-        h("p", null, "Licensed under the GNU Affero General Public License v3.0 only. Includes Stash Curator — ",
-          h("a", { href: "https://github.com/mrx-31415/stash-curator", target: "_blank", rel: "noopener noreferrer" }, "github.com/mrx-31415/stash-curator"),
-          " — under the same license.")),
-      h(Modal.Footer, null,
-        h(Button, { variant: "outline-secondary", className: "mr-auto me-auto", onClick: () => setRows(Core.defaultLayout(env)) }, Core.t(lang, "action.reset")),
-        h(Button, { variant: "secondary", onClick: onClose }, Core.t(lang, "action.cancel")),
-        h(Button, { variant: "primary", disabled: saving, onClick: save, className: "stashboard-save" }, Core.t(lang, "action.save"))));
+  function Notices() {
+    return h("div", { className: "stashboard-notice" },
+      h("p", null, "Copyright 2026 appeasing7597 — ", h("a", { href: "https://github.com/appeasing7597/stashboard", target: "_blank", rel: "noopener noreferrer" }, "github.com/appeasing7597/stashboard")),
+      h("p", null, h("strong", null, "This software is vibecoded."), " It was written end to end by an AI (Claude) from natural-language prompts. No human wrote or reviewed the code by hand. It ships with automated tests but no warranty."),
+      h("p", null, "Licensed under the GNU Affero General Public License v3.0 only. Includes Stash Curator — ",
+        h("a", { href: "https://github.com/mrx-31415/stash-curator", target: "_blank", rel: "noopener noreferrer" }, "github.com/mrx-31415/stash-curator"),
+        " — under the same license."));
   }
 
   /* ------------------------------------------------------------------ *
@@ -1774,40 +2147,42 @@
 
   const MIX_KEY = "stashboard:mix";
 
-  // On top of the Discover tab: what it is, and whether Curator still has
-  // to build its StashDB catalogue (with a button to start that).
-  function DiscoverIntro({ lang, status }) {
+  // While Curator still builds its StashDB catalogue, say so (once), with a
+  // button to start that.
+  function ExpandNotice({ lang }) {
     const [started, setStarted] = useState(false);
     const [error, setError] = useState(null);
     const start = () => startExpandRefresh().then(() => setStarted(true), (e) => setError(e));
-    return h(React.Fragment, null,
-      h("header", { className: "stashboard-discover-head" },
-        h("div", null,
-          h("h2", { className: "stashboard-discover-title" }, Core.t(lang, "zone.discover")),
-          h("p", { className: "stashboard-discover-sub" }, Core.t(lang, "zone.discover.sub")))),
-      status === "building"
-        ? h("p", { className: "stashboard-notice-bar stashboard-expand-building", role: "status" },
-          Core.t(lang, "discover.notReady"), " ",
-          started
-            ? Core.t(lang, "discover.building")
-            : h(Button, { variant: "primary", size: "sm", onClick: start, className: "stashboard-expand-build" }, Core.t(lang, "discover.build")),
-          error ? ` ${errorText(error, lang, null)}` : null)
-        : null);
+    return h("p", { className: "stashboard-notice-bar stashboard-expand-building", role: "status" },
+      Core.t(lang, "discover.notReady"), " ",
+      started
+        ? Core.t(lang, "discover.building")
+        : h(Button, { variant: "primary", size: "sm", onClick: start, className: "stashboard-expand-build" }, Core.t(lang, "discover.build")),
+      error ? ` ${errorText(error, lang, null)}` : null);
+  }
+
+  // On top of the Discover tab: what it is.
+  function DiscoverIntro({ lang }) {
+    return h("header", { className: "stashboard-discover-head" },
+      h("div", null,
+        h("h2", { className: "stashboard-discover-title" }, Core.t(lang, "zone.discover")),
+        h("p", { className: "stashboard-discover-sub" }, Core.t(lang, "zone.discover.sub"))));
   }
 
   // At the end of the start page: a window into the Discover tab.
   function DiscoverTeaser({ env, ctx }) {
     const lang = env.lang;
     const box = Core.stashdbBox(env);
+    const { entry } = useSlot();
     const ref = useRef(null);
     const near = useNearScreen(ref);
     const state = useRowData(() => (box ? loadExpandScenes(box, "match", 1, 12) : Promise.resolve({ cards: [] })), `teaser|${ctx.refresh}`, near);
     const cards = ((state.data && state.data.cards) || []).filter((c) => c.image).slice(0, 5);
-    return h(Link, { to: `/${Core.tabSearch("", "discover")}`, innerRef: ref, className: "stashboard-teaser", "data-zone": "discover-teaser" },
+    return h(Link, { to: `/${Core.tabSearch("", "discover")}`, innerRef: ref, className: "stashboard-teaser", "data-row": "teaser", "data-zone": "discover-teaser" },
       h("span", { className: "stashboard-teaser-art", "aria-hidden": true },
         cards.map((c) => h("img", { key: c.id, src: c.image, alt: "", loading: "lazy", referrerPolicy: "no-referrer", onError: hideBroken }))),
       h("span", { className: "stashboard-teaser-text" },
-        h("span", { className: "stashboard-teaser-title" }, Core.t(lang, "zone.discover")),
+        h("span", { className: "stashboard-teaser-title" }, entry.title || Core.t(lang, "zone.discover")),
         h("span", { className: "stashboard-teaser-sub" }, Core.t(lang, "discover.teaser")),
         h("span", { className: "btn btn-primary btn-sm" }, Core.t(lang, "discover.teaser.open"))));
   }
@@ -1818,9 +2193,27 @@
     const [failed, setFailed] = useState(null);
     const [mix, setMix] = useState(() => sessionNumber(MIX_KEY));
     const [refresh, setRefresh] = useState(0);
-    const [customising, setCustomising] = useState(false);
+    // While editing, the layout being worked on.
+    const [draft, setDraft] = useState(null);
+    const [catalog, setCatalog] = useState(false);
+    const [configuring, setConfiguring] = useState(null);
+    const [saving, setSaving] = useState(false);
+    const [saveError, setSaveError] = useState(null);
+    const [empties, setEmpties] = useState(() => new Set());
+    const reveal = useRef(null);
+    const onEmpty = useCallback((id, empty) => setEmpties((before) => {
+      if (before.has(id) === empty) return before;
+      const next = new Set(before);
+      if (empty) next.add(id);
+      else next.delete(id);
+      return next;
+    }), []);
+    const change = useCallback((fn) => setDraft((layout) => layout && fn(layout)), []);
+    const dragging = useDragging(
+      (id, target) => change((layout) => Core.moveEntry(layout, id, target.tab, target.id, target.after)),
+      (id, span) => change((layout) => (layout.some((e) => e.id === id && e.span !== span) ? Core.updateEntry(layout, id, { span }) : layout)));
     const [hunt, setHunt] = useState(null);
-    const scrollToHunt = useRef(false);
+    const scrollToHunt = useRef(null);
 
     const reload = useCallback(() => {
       loadEnvironment().then((loaded) => {
@@ -1835,15 +2228,22 @@
     useEffect(reload, []);
     useTabTitle();
 
-    const zones = state ? Core.byZone(Core.visibleRows(state.layout, state.env)) : { library: [], discover: [] };
-    const shownTab = zones.discover.length ? tab : "home";
-    const usesExpand = zones.discover.some((id) => id.startsWith("discover:"));
-    const expand = useRowData(expandStatus, `expand|${refresh}`, shownTab === "discover" && usesExpand);
+    const editing = draft !== null;
+    const layout = draft || (state && state.layout);
+    const tabs = state ? Core.tabEntries(layout, state.env) : { library: [], discover: [] };
+    const hasDiscover = editing || tabs.discover.length > 0;
+    const shownTab = hasDiscover ? tab : "home";
+    const entries = tabs[TAB_ZONES[shownTab]];
+    const usesExpand = entries.some((e) => e.id.startsWith("discover:"));
+    const expand = useRowData(expandStatus, `expand|${refresh}`, usesExpand);
     useEffect(() => {
-      if (!scrollToHunt.current || shownTab !== "discover") return;
-      scrollToHunt.current = false;
-      const el = document.querySelector('[data-row="discover:hunt"]');
-      if (el && el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (!scrollToHunt.current && !reveal.current) return;
+      const selector = scrollToHunt.current ? `[data-slot="${scrollToHunt.current}"]` : `[data-slot="${reveal.current}"]`;
+      const el = document.querySelector(selector);
+      if (!el) return;
+      scrollToHunt.current = null;
+      reveal.current = null;
+      if (el.scrollIntoView) el.scrollIntoView({ behavior: "smooth", block: "start" });
     });
 
     if (failed) return null;
@@ -1864,15 +2264,19 @@
       expand: expand.data,
       hunt,
       setHunt,
-      // From anywhere: hunt for this performer in Discover.
-      huntFor: zones.discover.includes("discover:hunt")
-        ? (target) => {
-          setHunt(target);
-          scrollToHunt.current = true;
-          if (shownTab !== "discover") openTab("discover");
-        }
-        : null
+      huntFor: null
     };
+    // From anywhere: hunt for this performer in the Performer Hunt that
+    // isn't narrowed to one, wherever it is.
+    const huntBox = [...tabs.library, ...tabs.discover].find((e) => Core.baseId(e.id) === "discover:hunt" && !e.filter);
+    if (huntBox) {
+      ctx.huntFor = (target) => {
+        setHunt(target);
+        scrollToHunt.current = huntBox.id;
+        const home = huntBox.tab === "discover" ? "discover" : "home";
+        if (shownTab !== home) openTab(home);
+      };
+    }
 
     const newMix = () => {
       setMix(mix + 1);
@@ -1882,38 +2286,106 @@
       Core.cacheClear(storage());
       setRefresh(refresh + 1);
     };
-    const saveLayout = async (rows) => {
-      await saveSettings(state.raw, { modules: Core.serializeLayout(rows) });
-      setCustomising(false);
-      reload();
+    const save = async () => {
+      setSaving(true);
+      try {
+        await saveSettings(state.raw, { modules: Core.serializeLayout(draft) });
+        setState({ ...state, layout: draft });
+        setDraft(null);
+        reload();
+      } catch (e) {
+        console.error(LOG, "Couldn't save the layout:", e);
+        setSaveError(e);
+      } finally {
+        setSaving(false);
+      }
+    };
+    const startEditing = () => {
+      setSaveError(null);
+      setDraft(state.layout.map((e) => ({ ...e })));
+    };
+    const editor = editing
+      ? {
+        drag: dragging.drag,
+        startDrag: dragging.startDrag,
+        startResize: dragging.startResize,
+        update: (id, changes) => change((l) => Core.updateEntry(l, id, changes)),
+        step: (id, dir) => change((l) => Core.stepEntry(l, id, dir, env)),
+        move: (id, target) => change((l) => Core.moveEntry(l, id, target.tab, target.id, target.after)),
+        remove: (id) => change((l) => Core.removeEntry(l, id)),
+        settings: setConfiguring
+      }
+      : null;
+    const add = (kind) => {
+      const added = Core.addEntry(draft, kind, kind === "teaser" ? "library" : TAB_ZONES[shownTab]);
+      setCatalog(false);
+      if (!added.id) return;
+      reveal.current = added.id;
+      setDraft(added.layout);
     };
 
-    const renderRow = (id) => h(Boundary, { key: `${id}|${mix}|${refresh}`, name: id }, moduleFor(id, env, ctx, settings));
+    const grow = editing ? new Set() : Core.growingIds(entries, empties);
+    const grid = (zone) => h("div", { className: "stashboard-grid", "data-grid": zone, "data-zone": zone === "library" ? "library" : undefined },
+      entries.map((entry) => h(Slot, { key: entry.id, entry, env, ctx, settings, grow: grow.has(entry.id), editor, onEmpty })),
+      editing && !entries.length ? h("p", { className: "stashboard-grid-hint" }, Core.t(lang, "edit.noBoxes")) : null);
+    const dropTab = dragging.drag && dragging.drag.target && dragging.drag.target.onTab ? dragging.drag.target.tab : null;
     const tabButton = (name) => h(Link, {
       to: `/${Core.tabSearch("", name)}`,
-      className: `stashboard-tab${shownTab === name ? " is-on" : ""}`,
+      className: `stashboard-tab${shownTab === name ? " is-on" : ""}${dropTab === TAB_ZONES[name] ? " is-drop" : ""}`,
       "data-tab": name,
+      draggable: false,
       "aria-current": shownTab === name ? "page" : undefined
     }, Core.t(lang, `tab.${name}`));
     const discovering = shownTab === "discover";
-    return h("div", { className: `stashboard is-${shownTab}` },
+    const building = usesExpand && expand.data === "building";
+
+    const hints = [];
+    if (!env.boxes.length && !env.disableExternal) hints.push(Core.t(lang, "customise.noBoxes"));
+    if (env.unsupported.length) hints.push(Core.t(lang, "customise.unsupported", { known: Core.KNOWN_BOXES.map((b) => b.name).join(", "), names: env.unsupported.join(", ") }));
+    const configured = configuring && editing ? draft.find((e) => e.id === configuring) : null;
+
+    return h("div", { className: `stashboard is-${shownTab}${editing ? " is-editing" : ""}${dragging.drag ? " is-dragging" : ""}` },
       h("div", { className: "stashboard-toolbar" },
         h("span", { className: "stashboard-brand" }, "Stashboard"),
-        zones.discover.length ? h("nav", { className: "stashboard-tabs" }, tabButton("home"), tabButton("discover")) : null,
-        h("span", { className: "stashboard-toolbar-actions" },
-          h(Button, { variant: "secondary", size: "sm", onClick: newMix, className: "stashboard-mix", title: discovering ? Core.t(lang, "discover.shuffle.title") : undefined },
-            discovering ? Core.t(lang, "discover.shuffle") : `🔀 ${Core.t(lang, "action.mix")}`),
-          h(Button, { variant: "secondary", size: "sm", onClick: refreshAll, className: "stashboard-refresh" }, `⟳ ${Core.t(lang, "action.refresh")}`),
-          h(Button, { variant: "secondary", size: "sm", onClick: () => setCustomising(true), className: "stashboard-customise-open" }, `⚙ ${Core.t(lang, "action.customise")}`))),
+        hasDiscover ? h("nav", { className: "stashboard-tabs" }, tabButton("home"), tabButton("discover")) : null,
+        editing
+          ? h("span", { className: "stashboard-toolbar-actions" },
+            h(Button, { variant: "success", size: "sm", onClick: () => setCatalog(true), className: "stashboard-add" }, Core.t(lang, "edit.add")),
+            h(Button, { variant: "outline-secondary", size: "sm", onClick: () => setDraft(Core.defaultLayout(env)), className: "stashboard-reset" }, Core.t(lang, "action.reset")),
+            h(Button, { variant: "secondary", size: "sm", onClick: () => setDraft(null), className: "stashboard-cancel" }, Core.t(lang, "action.cancel")),
+            h(Button, { variant: "primary", size: "sm", disabled: saving, onClick: save, className: "stashboard-save" }, Core.t(lang, "action.save")))
+          : h("span", { className: "stashboard-toolbar-actions" },
+            h(Button, { variant: "secondary", size: "sm", onClick: newMix, className: "stashboard-mix", title: discovering ? Core.t(lang, "discover.shuffle.title") : undefined },
+              discovering ? Core.t(lang, "discover.shuffle") : `🔀 ${Core.t(lang, "action.mix")}`),
+            h(Button, { variant: "secondary", size: "sm", onClick: refreshAll, className: "stashboard-refresh" }, `⟳ ${Core.t(lang, "action.refresh")}`),
+            h(Button, { variant: "secondary", size: "sm", onClick: startEditing, className: "stashboard-customise-open" }, `⚙ ${Core.t(lang, "action.customise")}`))),
+      editing
+        ? h("div", { className: "stashboard-edit-intro" },
+          h("p", null, h("strong", null, Core.t(lang, "edit.title")), " — ", Core.t(lang, "edit.hint")),
+          hints.map((text, i) => h("p", { key: i, className: "stashboard-customise-hint" }, text)),
+          saveError ? h("p", { className: "stashboard-notice-bar", role: "alert" }, errorText(saveError, lang, null)) : null)
+        : null,
       env.oldCurator ? h("p", { className: "stashboard-notice-bar", role: "status" }, Core.t(lang, "notice.oldCurator")) : null,
       discovering
         ? h("section", { className: "stashboard-discover", "data-zone": "discover" },
-          h(DiscoverIntro, { lang, status: usesExpand ? expand.data : null }),
-          h("div", { className: "stashboard-grid" }, zones.discover.map(renderRow)))
+          h(DiscoverIntro, { lang }),
+          building ? h(ExpandNotice, { lang }) : null,
+          grid("discover"))
         : h(React.Fragment, null,
-          zones.library.length ? h("div", { className: "stashboard-grid", "data-zone": "library" }, zones.library.map(renderRow)) : null,
-          zones.discover.length ? h(DiscoverTeaser, { env, ctx }) : null),
-      customising ? h(Customise, { state, onClose: () => setCustomising(false), onSave: saveLayout }) : null);
+          building ? h(ExpandNotice, { lang }) : null,
+          grid("library")),
+      editing ? h(Notices) : null,
+      dragging.drag ? h("div", { className: "stashboard-drag-ghost", style: { left: dragging.drag.x, top: dragging.drag.y }, "aria-hidden": true }, dragging.drag.label) : null,
+      catalog && editing ? h(Catalog, { layout: draft, env, onAdd: add, onClose: () => setCatalog(false) }) : null,
+      configured
+        ? h(BoxSettings, {
+          entry: configured, env, onClose: () => setConfiguring(null),
+          onApply: (changes) => {
+            change((l) => Core.updateEntry(l, configured.id, changes));
+            setConfiguring(null);
+          }
+        })
+        : null);
   }
 
   // Stash's own front page, rendered as its own component so its hooks
