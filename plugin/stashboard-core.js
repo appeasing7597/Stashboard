@@ -69,11 +69,13 @@
     "continue", "recently_added", "unwatched_favorites", "tag_of_the_day",
     "rediscover", "studio_spotlight", "top_rated", "random"
   ];
-  const CURATOR_LANES = ["for_you", "best_bets", "revisit", "stretch", "blind_spots", "dormant"];
+  const CURATOR_LANES = ["for_you", "best_bets", "new_arrivals", "revisit", "stretch", "blind_spots", "dormant"];
   const BOX_ROWS = ["favorites", "trending", "performers", "new"];
   // Discover's own modules, from Curator's Find (Expand, Similar, Performer
   // Hunt) on StashDB.
-  const DISCOVER_ROWS = ["pick", "faces", "matches", "like", "fresh", "hunt", "shortlist"];
+  const DISCOVER_ROWS = ["pick", "faces", "matches", "like", "fresh", "hunt", "shortlist", "performers_like"];
+  // Further Curator modules from the library that aren't lanes.
+  const MORE_ROWS = ["performers_like", "history"];
 
   // Modules on by default, in this order. Modules of other kinds are
   // available but start switched off. Box modules apply to the first usable
@@ -88,37 +90,44 @@
     "local:studio_spotlight",
     "local:rediscover",
     "local:random",
-    ...DISCOVER_ROWS.map((k) => `discover:${k}`),
+    "teaser",
+    ...DISCOVER_ROWS.filter((k) => k !== "performers_like").map((k) => `discover:${k}`),
     "radar",
     "box:*:trending",
     "box:*:favorites"
   ];
 
-  // How wide a module is (in twelfths of the page; modules in a line grow
-  // to fill it when a neighbour has nothing to show) and how many scenes it
-  // shows. Anything not listed is a plain tile of four.
+  // How wide a module is by default (in twelfths of the page) and how many
+  // scenes it shows. Anything not listed is a plain tile of four. `min` and
+  // `max` bound what can be chosen for the count (equal: nothing to choose).
   const MODULES = {
-    spotlight: { span: 8, count: 5 },
-    "local:continue": { span: 4, count: 3 },
-    bubbles: { span: 12, count: 16 },
-    "curator:for_you": { span: 7, count: 5 },
-    "local:tag_of_the_day": { span: 5, count: 3 },
-    "local:studio_spotlight": { span: 4, count: 3 },
-    "local:rediscover": { span: 5, count: 1 },
-    "local:random": { span: 3, count: 1 },
-    radar: { span: 4, count: 4, more: 12 },
+    spotlight: { span: 8, count: 5, min: 5, max: 5, minSpan: 4 },
+    "local:continue": { span: 4, count: 4, max: 12 },
+    bubbles: { span: 12, count: 16, min: 4, max: 60 },
+    "curator:for_you": { span: 7, count: 5, max: 10 },
+    "local:tag_of_the_day": { span: 5, count: 3, max: 9 },
+    "local:studio_spotlight": { span: 4, count: 3, max: 12 },
+    "local:rediscover": { span: 5, count: 1, max: 1 },
+    "local:random": { span: 3, count: 1, max: 1 },
+    teaser: { span: 12, count: 5, min: 5, max: 5, minSpan: 4 },
+    radar: { span: 4, count: 4, more: 12, max: 12 },
     "box:trending": { span: 4, count: 5, more: 20 },
-    "discover:pick": { span: 8, count: 12 },
+    "discover:pick": { span: 8, count: 12, min: 12, max: 12, minSpan: 4 },
     "discover:faces": { span: 4, count: 6, more: 18 },
     "discover:matches": { span: 12, count: 8, more: 32 },
-    "discover:like": { span: 7, count: 4, more: 12 },
+    "discover:like": { span: 7, count: 4, more: 12, max: 12, minSpan: 4 },
     "discover:fresh": { span: 5, count: 5, more: 20 },
-    "discover:hunt": { span: 12, count: 8, more: 32 },
-    "discover:shortlist": { span: 12, count: 4, more: 40 }
+    "discover:hunt": { span: 12, count: 8, more: 32, minSpan: 4 },
+    "discover:shortlist": { span: 12, count: 4, more: 40 },
+    "discover:performers_like": { span: 6, count: 6, more: 18 },
+    "more:performers_like": { span: 6, count: 6, max: 24 }
   };
   const TILE = { span: 6, count: 4 };
   // Discover modules load `more` and show the rest on "More".
   const BOX_TILE = { span: 4, count: 4, more: 16 };
+  const MIN_SPAN = 3;
+  const MAX_SPAN = 12;
+  const MAX_COUNT = 40;
 
   // Each module's colour (a hue) and symbol, so they tell apart at a glance.
   const THEMES = {
@@ -136,6 +145,10 @@
     "curator:stretch": { icon: "🧗", hue: 95 },
     "curator:blind_spots": { icon: "🔦", hue: 255 },
     "curator:dormant": { icon: "💤", hue: 220 },
+    "curator:new_arrivals": { icon: "📥", hue: 115 },
+    "more:performers_like": { icon: "🧬", hue: 285 },
+    "more:history": { icon: "📜", hue: 62 },
+    "discover:performers_like": { icon: "💞", hue: 340 },
     radar: { icon: "📡", hue: 160 },
     "box:trending": { icon: "🔥", hue: 15 },
     "box:favorites": { icon: "💫", hue: 300 },
@@ -150,27 +163,56 @@
     "discover:shortlist": { icon: "📌", hue: 212 }
   };
 
+  // A module's id is its kind ("local:random"); a further module of the
+  // same kind, with its own filter, gets a number: "local:random#2".
+  function baseId(id) {
+    return String(id).split("#")[0];
+  }
+
+  function spec(id) {
+    const row = parseRowId(id);
+    if (!row) return TILE;
+    if (row.source === "box") return MODULES[`box:${row.kind}`] || BOX_TILE;
+    return MODULES[baseId(id)] || TILE;
+  }
+
   function moduleTheme(id) {
     const row = parseRowId(id);
     if (!row) return null;
     if (row.source === "box") return THEMES[`box:${row.kind}`] || null;
-    return THEMES[id] || null;
+    return THEMES[baseId(id)] || null;
   }
 
-  function moduleSize(id) {
-    const row = parseRowId(id);
-    if (!row) return TILE;
-    if (row.source === "box") return MODULES[`box:${row.kind}`] || BOX_TILE;
-    return MODULES[id] || TILE;
+  function countRange(id) {
+    const { count, min, max } = spec(id);
+    const hi = max || MAX_COUNT;
+    return [Math.min(min || 1, hi, Math.max(count, 1)), hi];
   }
 
-  // Up next: up to this many scenes to continue, filled up to UPNEXT_TOTAL
-  // with what's new in the library (at least one).
-  const UPNEXT_TOTAL = 4;
-  const TAG_CHIPS = 4;
+  function minSpan(id) {
+    return spec(id).minSpan || MIN_SPAN;
+  }
 
-  // Two zones: what's in your library (with Curator's picks from it) on the
-  // front page, and Discover, for what isn't (yet), in its own tab.
+  const clampInt = (value, fallback, lo, hi) =>
+    (Number.isFinite(value) ? Math.min(hi, Math.max(lo, Math.round(value))) : fallback);
+
+  // Width and count of a module, as chosen in `entry` or by default. A
+  // module with "More" loads at least what it shows.
+  function moduleSize(id, entry) {
+    const base = spec(id);
+    const [lo, hi] = countRange(id);
+    const count = clampInt(entry && entry.count, base.count, lo, hi);
+    const size = { span: clampInt(entry && entry.span, base.span, minSpan(id), MAX_SPAN), count };
+    if (base.more) size.more = Math.max(base.more, count);
+    return size;
+  }
+
+  // Up next shows its count of scenes: those to continue (all but one at
+  // most), filled up with what's new in the library.
+    const TAG_CHIPS = 4;
+
+  // Two tabs: the front page ("library") and Discover. Any module can be
+  // on either; rowZone is where it is unless moved.
   const ZONES = ["library", "discover"];
 
   function rowZone(id) {
@@ -178,7 +220,7 @@
     return row && (row.source === "box" || row.source === "radar" || row.source === "discover") ? "discover" : "library";
   }
 
-  // Row ids by zone, each in its given order.
+  // Row ids by their default zone, each in its given order.
   function byZone(ids) {
     const zones = { library: [], discover: [] };
     for (const id of ids) zones[rowZone(id)].push(id);
@@ -187,8 +229,8 @@
 
   // Every row id that can be shown with what's available right now.
   function availableRows(env) {
-    const ids = ["spotlight", "bubbles", "radar", ...LOCAL_ROWS.map((r) => `local:${r}`)];
-    if (env.curator) ids.push(...CURATOR_LANES.map((l) => `curator:${l}`));
+    const ids = ["spotlight", "bubbles", "radar", "teaser", ...LOCAL_ROWS.map((r) => `local:${r}`)];
+    if (env.curator) ids.push(...CURATOR_LANES.map((l) => `curator:${l}`), ...MORE_ROWS.map((k) => `more:${k}`));
     if (!env.disableExternal) {
       if (env.curator && stashdbBox(env)) ids.push(...DISCOVER_ROWS.map((k) => `discover:${k}`));
       for (const box of env.boxes || []) ids.push(...BOX_ROWS.map((k) => `box:${box.host}:${k}`));
@@ -196,16 +238,185 @@
     return ids;
   }
 
+  const SINGLE_IDS = ["spotlight", "radar", "bubbles", "teaser"];
+
   function parseRowId(id) {
-    const parts = String(id).split(":");
-    if (parts[0] === "spotlight" && parts.length === 1) return { source: "spotlight" };
-    if (parts[0] === "radar" && parts.length === 1) return { source: "radar" };
-    if (parts[0] === "bubbles" && parts.length === 1) return { source: "bubbles" };
+    const [base, suffix, ...rest] = String(id).split("#");
+    if (rest.length || (suffix !== undefined && !/^\d+$/.test(suffix))) return null;
+    const row = parseBaseId(base);
+    if (row && suffix !== undefined && !kindsOf(row).length) return null;
+    return row;
+  }
+
+  function parseBaseId(id) {
+    const parts = id.split(":");
+    if (parts.length === 1 && SINGLE_IDS.includes(parts[0])) return { source: parts[0] };
     if (parts[0] === "local" && parts.length === 2 && LOCAL_ROWS.includes(parts[1])) return { source: "local", kind: parts[1] };
     if (parts[0] === "curator" && parts.length === 2 && CURATOR_LANES.includes(parts[1])) return { source: "curator", lane: parts[1] };
+    if (parts[0] === "more" && parts.length === 2 && MORE_ROWS.includes(parts[1])) return { source: "more", kind: parts[1] };
     if (parts[0] === "discover" && parts.length === 2 && DISCOVER_ROWS.includes(parts[1])) return { source: "discover", kind: parts[1] };
     if (parts[0] === "box" && parts.length === 3 && BOX_ROWS.includes(parts[2])) return { source: "box", host: parts[1], kind: parts[2] };
     return null;
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Filters                                                             *
+   * ------------------------------------------------------------------ */
+
+  // What a module can be narrowed to. A kind that can be filtered can also
+  // be on the page more than once.
+  const ANY = ["tag", "studio", "performer"];
+  const LOCAL_FILTERS = {
+    recently_added: ANY, unwatched_favorites: ANY, rediscover: ANY, top_rated: ANY, random: ANY,
+    tag_of_the_day: ["tag"], studio_spotlight: ["studio"]
+  };
+  const DISCOVER_FILTERS = { pick: ANY, matches: ANY, fresh: ANY, hunt: ["performer"], performers_like: ["performer"] };
+
+  function kindsOf(row) {
+    if (row.source === "local") return LOCAL_FILTERS[row.kind] || [];
+    if (row.source === "curator") return ANY;
+    if (row.source === "discover") return DISCOVER_FILTERS[row.kind] || [];
+    if (row.source === "more") return row.kind === "performers_like" ? ["performer"] : [];
+    if (row.source === "box") return row.kind === "new" ? ["studio", "performer"] : [];
+    return [];
+  }
+
+  function filterKinds(id) {
+    const row = parseRowId(id);
+    return row ? kindsOf(row) : [];
+  }
+
+  // The stash-box a module's filter has to be linked on (its entries are
+  // looked up there by their stash IDs), or null.
+  function filterBox(id, env) {
+    const row = parseRowId(id);
+    if (!row) return null;
+    if (row.source === "box") return ((env && env.boxes) || []).find((b) => b.host === row.host) || null;
+    if (row.source === "discover" && (row.kind === "hunt" || row.kind === "performers_like")) return stashdbBox(env);
+    return null;
+  }
+
+  // Only the kinds the module takes, each { id, name } (plus stash_ids and
+  // image where the stash-box needs them). null when nothing is left.
+  function cleanFilter(id, filter) {
+    const out = {};
+    for (const kind of filterKinds(id)) {
+      const v = filter && filter[kind];
+      if (!v || v.id == null || typeof v.name !== "string") continue;
+      out[kind] = { id: String(v.id), name: v.name };
+      if (Array.isArray(v.stash_ids)) out[kind].stash_ids = v.stash_ids.map((x) => ({ endpoint: x.endpoint, stash_id: x.stash_id }));
+      if (typeof v.image_path === "string") out[kind].image_path = v.image_path;
+    }
+    return Object.keys(out).length ? out : null;
+  }
+
+  function stashIdFor(entity, box) {
+    const sid = box && ((entity && entity.stash_ids) || []).find((s) => s.endpoint === box.endpoint);
+    return sid ? sid.stash_id : null;
+  }
+
+  // A local row's FindScenes variables, narrowed to the module's filter.
+  function narrowQuery(variables, filter) {
+    if (!variables || !filter) return variables;
+    const scene = { ...(variables.scene_filter || {}) };
+    const one = (v) => ({ value: [v.id], modifier: "INCLUDES" });
+    if (filter.tag) scene.tags = { ...one(filter.tag), depth: 0 };
+    if (filter.studio) scene.studios = { ...one(filter.studio), depth: 0 };
+    if (filter.performer) scene.performers = one(filter.performer);
+    return { ...variables, scene_filter: scene };
+  }
+
+  // get_slate's filter arguments: tags by name, the others by id.
+  function slateFilterArgs(filter) {
+    const args = {};
+    if (filter && filter.tag) args.include_tags = [filter.tag.name];
+    if (filter && filter.studio) args.studio_ids = [filter.studio.id];
+    if (filter && filter.performer) args.performer_ids = [filter.performer.id];
+    return args;
+  }
+
+  // get_expand's: everything by name.
+  function expandFilterArgs(filter) {
+    const args = {};
+    if (filter && filter.tag) args.include_tags = [filter.tag.name];
+    if (filter && filter.studio) args.studio_names = [filter.studio.name];
+    if (filter && filter.performer) args.performer_names = [filter.performer.name];
+    return args;
+  }
+
+  function filterNames(filter) {
+    return ANY.map((k) => filter && filter[k] && filter[k].name).filter(Boolean);
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Layout                                                              *
+   * ------------------------------------------------------------------ */
+
+  // A layout is a list of entries { id, on, tab, span, count, title?,
+  // filter? }; a tab shows its entries in the list's order.
+
+  const MAX_TITLE = 80;
+
+  function makeEntry(raw) {
+    const size = moduleSize(raw.id, raw);
+    const entry = {
+      id: raw.id,
+      on: raw.on !== false,
+      tab: raw.id === "teaser" ? "library" : ZONES.includes(raw.tab) ? raw.tab : rowZone(raw.id),
+      span: size.span,
+      count: size.count
+    };
+    const title = typeof raw.title === "string" ? raw.title.trim().slice(0, MAX_TITLE) : "";
+    if (title) entry.title = title;
+    const filter = cleanFilter(raw.id, raw.filter);
+    if (filter) entry.filter = filter;
+    return entry;
+  }
+
+  // Lines of a tab, as the flex grid breaks them.
+  function packLines(entries) {
+    const lines = [];
+    let used = 13;
+    for (const e of entries) {
+      if (used + e.span > MAX_SPAN) {
+        lines.push([]);
+        used = 0;
+      }
+      lines[lines.length - 1].push(e);
+      used += e.span;
+    }
+    return lines;
+  }
+
+  // Before 4.0 the modules of a line stretched to fill it. Gives a saved
+  // 3.x layout the widths that looked like, so nothing moves.
+  function fitLines(layout, env) {
+    const available = new Set(availableRows(env));
+    for (const tab of ZONES) {
+      for (const line of packLines(layout.filter((e) => e.on && e.tab === tab && available.has(baseId(e.id))))) {
+        const total = line.reduce((n, e) => n + e.span, 0);
+        const free = MAX_SPAN - total;
+        const extra = line.map((e) => Math.floor((free * e.span) / total));
+        let rest = free - extra.reduce((n, x) => n + x, 0);
+        for (let i = 0; rest > 0; i = (i + 1) % line.length, rest--) extra[i]++;
+        line.forEach((e, i) => { e.span += extra[i]; });
+      }
+    }
+    return layout;
+  }
+
+  // The ids of the modules that should grow: those sharing a line with
+  // one that turned out to have nothing to show (`empty`, a Set of ids).
+  function growingIds(entries, empty) {
+    const grow = new Set();
+    const lines = packLines(entries.filter((e) => !empty.has(e.id)));
+    const at = new Map(entries.map((e, i) => [e.id, i]));
+    lines.forEach((line, i) => {
+      const from = i === 0 ? 0 : at.get(line[0].id);
+      const to = i + 1 < lines.length ? at.get(lines[i + 1][0].id) : entries.length;
+      if (entries.slice(from, to).some((e) => empty.has(e.id))) line.forEach((e) => grow.add(e.id));
+    });
+    return grow;
   }
 
   function defaultLayout(env) {
@@ -215,27 +426,30 @@
       .map((id) => (firstBox ? id.replace("box:*:", `box:${firstBox.host}:`) : id))
       .filter((id) => available.includes(id));
     return [
-      ...on.map((id) => ({ id, on: true })),
-      ...available.filter((id) => !on.includes(id)).map((id) => ({ id, on: false }))
+      ...on.map((id) => makeEntry({ id, on: true })),
+      ...available.filter((id) => !on.includes(id)).map((id) => makeEntry({ id, on: false }))
     ];
   }
 
-  // The saved layout, completed: saved rows keep their order and on/off
-  // state (also rows that aren't available right now, so they return when
-  // Curator or a stash-box comes back). Rows the saved layout doesn't know
-  // yet get their default state: one on by default goes after the row it
-  // follows in the default layout, one off by default to the end.
+  // The saved layout, completed: saved entries keep their order and choices
+  // (also those that aren't available right now, so they return when
+  // Curator or a stash-box comes back). Modules the saved layout doesn't
+  // know yet get their default state: one on by default goes after the one
+  // it follows in the default layout, one off by default to the end. The
+  // Discover banner always joins at the end, where it used to be.
   function resolveLayout(saved, env) {
     const defaults = defaultLayout(env);
     const seen = new Set();
     const rows = [];
-    for (const entry of Array.isArray(saved) ? saved : []) {
-      if (!entry || typeof entry.id !== "string" || !parseRowId(entry.id) || seen.has(entry.id)) continue;
-      seen.add(entry.id);
-      rows.push({ id: entry.id, on: entry.on !== false });
+    let legacy = false;
+    for (const raw of Array.isArray(saved) ? saved : []) {
+      if (!raw || typeof raw.id !== "string" || !parseRowId(raw.id) || seen.has(raw.id)) continue;
+      seen.add(raw.id);
+      if (typeof raw.span !== "number") legacy = true;
+      rows.push(makeEntry(raw));
     }
     defaults.forEach((entry, i) => {
-      if (seen.has(entry.id)) return;
+      if (seen.has(entry.id) || entry.id === "teaser") return;
       let at = rows.length;
       for (let j = entry.on ? i - 1 : -1; j >= 0; j--) {
         const k = rows.findIndex((r) => r.id === defaults[j].id);
@@ -244,13 +458,79 @@
       rows.splice(at, 0, { ...entry });
       seen.add(entry.id);
     });
-    return rows;
+    if (!seen.has("teaser")) rows.push({ ...defaults.find((e) => e.id === "teaser") });
+    return legacy ? fitLines(rows, env) : rows;
   }
 
-  // The rows to render, in order.
+  // The modules each tab shows, in order. The Discover banner needs
+  // something in Discover to lead to.
+  function tabEntries(layout, env) {
+    const available = new Set(availableRows(env));
+    const shown = layout.filter((e) => e.on && available.has(baseId(e.id)));
+    const discover = shown.filter((e) => e.tab === "discover");
+    return { library: shown.filter((e) => e.tab === "library" && (e.id !== "teaser" || discover.length)), discover };
+  }
+
+  // The ids of the modules to render, in order.
   function visibleRows(layout, env) {
     const available = new Set(availableRows(env));
-    return layout.filter((r) => r.on && available.has(r.id)).map((r) => r.id);
+    return layout.filter((r) => r.on && available.has(baseId(r.id))).map((r) => r.id);
+  }
+
+  // Puts the module `id` on `tab`, before or after `targetId` (null: at the
+  // end), and switches it on.
+  function moveEntry(layout, id, tab, targetId, after) {
+    const moved = layout.find((e) => e.id === id);
+    if (!moved || targetId === id) return layout;
+    const rest = layout.filter((e) => e.id !== id);
+    const k = targetId ? rest.findIndex((e) => e.id === targetId) : -1;
+    const at = k === -1 ? rest.length : k + (after ? 1 : 0);
+    rest.splice(at, 0, { ...moved, on: true, tab: id === "teaser" ? "library" : tab });
+    return rest;
+  }
+
+  // One place earlier (-1) or later (1) among the modules its tab shows.
+  function stepEntry(layout, id, dir, env) {
+    const entry = layout.find((e) => e.id === id);
+    if (!entry) return layout;
+    const list = tabEntries(layout, env)[entry.tab];
+    const target = list[list.findIndex((e) => e.id === id) + dir];
+    return target ? moveEntry(layout, id, entry.tab, target.id, dir > 0) : layout;
+  }
+
+  function updateEntry(layout, id, changes) {
+    return layout.map((e) => (e.id === id ? makeEntry({ ...e, ...changes }) : e));
+  }
+
+  // Whether another module of this kind can be added.
+  function canAdd(layout, kind) {
+    return filterKinds(kind).length > 0 || !layout.some((e) => e.id === kind && e.on);
+  }
+
+  // Adds a module of `kind` to `tab` at the end: the switched-off one if
+  // there is one, else a further one with the next free number. Returns
+  // { layout, id } (id null: this kind is there already).
+  function addEntry(layout, kind, tab) {
+    const free = layout.find((e) => !e.on && baseId(e.id) === kind);
+    if (free) return { layout: moveEntry(layout, free.id, tab, null), id: free.id };
+    if (!canAdd(layout, kind)) return { layout, id: null };
+    let n = 2;
+    let id = layout.some((e) => e.id === kind) ? `${kind}#${n}` : kind;
+    while (layout.some((e) => e.id === id)) id = `${kind}#${++n}`;
+    return { layout: [...layout, makeEntry({ id, on: true, tab })], id };
+  }
+
+  // Takes a module off the page. A further one is gone; the first of its
+  // kind is only switched off, and forgets its filter and title.
+  function removeEntry(layout, id) {
+    if (id.includes("#")) return layout.filter((e) => e.id !== id);
+    return layout.map((e) => (e.id === id ? makeEntry({ ...e, on: false, filter: null, title: "" }) : e));
+  }
+
+  // The width (in twelfths) that puts a module's right edge at `x` pixels
+  // from its left one.
+  function spanAt(id, x, gridWidth, gap) {
+    return clampInt(((x + gap) / (gridWidth + gap)) * MAX_SPAN, minSpan(id), minSpan(id), MAX_SPAN);
   }
 
   /* ------------------------------------------------------------------ *
@@ -288,7 +568,11 @@
   }
 
   function serializeLayout(layout) {
-    return JSON.stringify(layout.map((r) => ({ id: r.id, on: !!r.on })));
+    return JSON.stringify(layout.map((r) => {
+      const out = { id: r.id, on: !!r.on };
+      for (const key of ["tab", "span", "count", "title", "filter"]) if (r[key] != null) out[key] = r[key];
+      return out;
+    }));
   }
 
   /* ------------------------------------------------------------------ *
@@ -441,8 +725,12 @@
         return { ...base, sort: "TRENDING" };
       case "favorites":
         return { ...base, sort: "DATE", favorites: "ALL", date: released };
-      case "new":
-        return { ...base, sort: "DATE", date: released };
+      case "new": {
+        const input = { ...base, sort: "DATE", date: released };
+        if (ctx.performerIds && ctx.performerIds.length) input.performers = { value: ctx.performerIds, modifier: "INCLUDES" };
+        if (ctx.studioIds && ctx.studioIds.length) input.studios = { value: ctx.studioIds, modifier: "INCLUDES" };
+        return input;
+      }
       case "performers":
         if (!ctx.performerIds || !ctx.performerIds.length) return null;
         return { ...base, sort: "DATE", date: released,
@@ -816,6 +1104,87 @@
 
   const STRINGS = {
     en: {
+      "row.teaser": "Discover banner",
+      "row.curator.new_arrivals": "New arrivals",
+      "row.more.performers_like": "Performers like {name}",
+      "row.more.performers_like.plain": "Similar performers",
+      "row.more.history": "Recently recommended",
+      "row.discover.performers_like": "Like {name}, on StashDB",
+      "row.discover.performers_like.plain": "Similar performers on StashDB",
+      "row.local.tag.fixed": "Tag: {name}",
+      "row.local.studio.fixed": "Studio: {name}",
+      "similar.none": "Nobody similar found.",
+      "similar.scenes": "{count} scenes",
+      "history.when": "Recommended {when}",
+      "source.teaser": "Banner",
+      "source.library": "Your library",
+      "edit.title": "Edit your page",
+      "edit.hint": "Drag boxes by their title bar (onto a tab to move them there) and drag their right edge to change the width. Saved in Stash, so it applies to every browser.",
+      "edit.add": "＋ Add box",
+      "edit.drag": "Drag to move",
+      "edit.resize": "Drag to change the width",
+      "edit.earlier": "Move earlier",
+      "edit.later": "Move later",
+      "edit.narrower": "Narrower",
+      "edit.wider": "Wider",
+      "edit.fewer": "Fewer entries",
+      "edit.more": "More entries",
+      "edit.width": "Width {span}/12",
+      "edit.entries": "{count} entries",
+      "edit.toDiscover": "→ Discover",
+      "edit.toHome": "→ Home",
+      "edit.settings": "Title and filter",
+      "edit.remove": "Remove",
+      "edit.empty": "Nothing to show right now. It stays hidden outside of editing.",
+      "edit.noBoxes": "This tab has no boxes yet. Add one, or drag one onto the tab above.",
+      "edit.catalog": "Add a box",
+      "edit.catalog.on": "On the page",
+      "edit.catalog.add": "Add",
+      "edit.catalog.again": "Add another",
+      "edit.name": "Title",
+      "edit.name.hint": "Leave empty for the standard title",
+      "edit.filter": "Only show",
+      "edit.filter.tag": "Tag",
+      "edit.filter.studio": "Studio",
+      "edit.filter.performer": "Performer",
+      "edit.filter.search": "Search…",
+      "edit.filter.clear": "Remove filter",
+      "edit.filter.none": "Nothing found.",
+      "edit.filter.box": "Only entries linked to {box} are listed.",
+      "edit.done": "Done",
+      "about.curator:for_you": "A balanced shelf of strong matches, timely revisits, and a little discovery.",
+      "about.curator:best_bets": "The strongest unwatched matches for when you want a dependable choice now.",
+      "about.curator:new_arrivals": "Your best matches among the scenes added to your library most recently.",
+      "about.curator:revisit": "Scenes you have enjoyed before, brought back after enough time away.",
+      "about.curator:stretch": "Mostly your taste, with one boundary gently challenged to find something new.",
+      "about.curator:blind_spots": "Studios or tags you barely watch, worth teaching Curator about.",
+      "about.curator:dormant": "A performer, studio, or tag you used to watch a lot, parked for a while.",
+      "about.more:performers_like": "Performers in your library similar to one of your favourites (or one you choose).",
+      "about.more:history": "What Curator recommended to you recently.",
+      "about.spotlight": "Curator's best bet, big; ↻ shows another pick.",
+      "about.bubbles": "Your favourites and radar performers, with how many scenes you haven't watched.",
+      "about.radar": "One performer from your radar: from your library and from the stash-box.",
+      "about.teaser": "The window into the Discover tab.",
+      "about.local:continue": "Scenes you haven't finished, and what's new in your library.",
+      "about.local:recently_added": "The newest scenes in your library.",
+      "about.local:unwatched_favorites": "Scenes with your favourite performers you haven't started.",
+      "about.local:tag_of_the_day": "Scenes of one tag, another every day.",
+      "about.local:rediscover": "One scene you haven't watched for a long time.",
+      "about.local:studio_spotlight": "Scenes of one studio, another every day.",
+      "about.local:top_rated": "Scenes you rated highly.",
+      "about.local:random": "One random scene you haven't started.",
+      "about.discover:pick": "One of Curator's best StashDB matches, with why it fits.",
+      "about.discover:faces": "Performers on StashDB Curator thinks you'd like.",
+      "about.discover:matches": "Curator's best StashDB matches that aren't in your library.",
+      "about.discover:like": "What's like a scene you watched lately, in your library and on StashDB.",
+      "about.discover:fresh": "The newest releases on StashDB that fit you.",
+      "about.discover:hunt": "Everything of one performer on StashDB that you don't have.",
+      "about.discover:shortlist": "What you pinned with 📌.",
+      "about.discover:performers_like": "Performers on StashDB similar to one of your favourites (or one you choose).",
+      "about.box.trending": "What's popular on this stash-box right now.",
+      "about.box.favorites": "The newest releases from your favourites on this stash-box.",
+      "about.box.performers": "The newest releases with performers from your library.",
+      "about.box.new": "The newest releases on this stash-box.",
       "row.spotlight": "Spotlight",
       "row.radar": "On your radar",
       "row.bubbles": "Your performers",
@@ -836,12 +1205,6 @@
       "row.curator.stretch": "Stretch",
       "row.curator.blind_spots": "Blind spots",
       "row.curator.dormant": "Dormant",
-      "row.curator.for_you.about": "A balanced shelf of strong matches, timely revisits, and a little discovery.",
-      "row.curator.best_bets.about": "The strongest unwatched matches for when you want a dependable choice now.",
-      "row.curator.revisit.about": "Scenes you have enjoyed before, brought back after enough time away.",
-      "row.curator.stretch.about": "Mostly your taste, with one boundary gently challenged to find something new.",
-      "row.curator.blind_spots.about": "Studios or tags you barely watch, worth teaching Curator about.",
-      "row.curator.dormant.about": "A performer, studio, or tag you used to watch a lot, parked for a while.",
       "row.box.favorites": "New from your {box} favourites",
       "row.box.trending": "Trending on {box}",
       "row.box.performers": "New on {box} with your performers",
@@ -857,8 +1220,6 @@
       "action.save": "Save",
       "action.cancel": "Cancel",
       "action.reset": "Reset to default",
-      "action.up": "Move up",
-      "action.down": "Move down",
       "action.play": "Play",
       "action.details": "Details",
       "action.nextPick": "↻ Another pick",
@@ -960,7 +1321,6 @@
       "spotlight.local": "From your top rated",
       "spotlight.random": "Today's pick",
       "customise.title": "Customise Stashboard",
-      "customise.hint": "Choose what's on the front page and in which order. Saved in Stash, so it applies to every browser.",
       "customise.unsupported": "Not supported here (only {known}): {names}",
       "customise.noBoxes": "Add StashDB under Settings → Metadata Providers → Stash-box Endpoints to get its rows.",
       "notice.oldCurator": "Stash Curator is part of Stashboard now. Uninstall the separate Stash Curator plugin (Settings → Plugins), or Curator runs twice. Your Curator data has been copied over.",
@@ -969,6 +1329,87 @@
       "error.curatorModel": "Curator has no recommendations yet. Run “Sync and build recommendations” in Curator."
     },
     de: {
+      "row.teaser": "Discover-Banner",
+      "row.curator.new_arrivals": "Neuzugänge",
+      "row.more.performers_like": "Performer wie {name}",
+      "row.more.performers_like.plain": "Ähnliche Performer",
+      "row.more.history": "Zuletzt empfohlen",
+      "row.discover.performers_like": "Wie {name}, auf StashDB",
+      "row.discover.performers_like.plain": "Ähnliche Performer auf StashDB",
+      "row.local.tag.fixed": "Tag: {name}",
+      "row.local.studio.fixed": "Studio: {name}",
+      "similar.none": "Niemand Ähnliches gefunden.",
+      "similar.scenes": "{count} Szenen",
+      "history.when": "Empfohlen {when}",
+      "source.teaser": "Banner",
+      "source.library": "Deine Bibliothek",
+      "edit.title": "Seite bearbeiten",
+      "edit.hint": "Boxen an der Leiste ziehen (auf einen Tab, um sie dorthin zu verschieben), am rechten Rand ziehen ändert die Breite. Wird in Stash gespeichert und gilt in jedem Browser.",
+      "edit.add": "＋ Box hinzufügen",
+      "edit.drag": "Zum Verschieben ziehen",
+      "edit.resize": "Ziehen, um die Breite zu ändern",
+      "edit.earlier": "Nach vorne",
+      "edit.later": "Nach hinten",
+      "edit.narrower": "Schmaler",
+      "edit.wider": "Breiter",
+      "edit.fewer": "Weniger Einträge",
+      "edit.more": "Mehr Einträge",
+      "edit.width": "Breite {span}/12",
+      "edit.entries": "{count} Einträge",
+      "edit.toDiscover": "→ Discover",
+      "edit.toHome": "→ Home",
+      "edit.settings": "Titel und Filter",
+      "edit.remove": "Entfernen",
+      "edit.empty": "Gerade nichts anzuzeigen. Außerhalb des Bearbeitens bleibt sie ausgeblendet.",
+      "edit.noBoxes": "Dieser Tab hat noch keine Boxen. Füge eine hinzu oder ziehe eine auf den Tab oben.",
+      "edit.catalog": "Box hinzufügen",
+      "edit.catalog.on": "Auf der Seite",
+      "edit.catalog.add": "Hinzufügen",
+      "edit.catalog.again": "Noch eine",
+      "edit.name": "Titel",
+      "edit.name.hint": "Leer lassen für den Standardtitel",
+      "edit.filter": "Nur anzeigen",
+      "edit.filter.tag": "Tag",
+      "edit.filter.studio": "Studio",
+      "edit.filter.performer": "Performer",
+      "edit.filter.search": "Suchen…",
+      "edit.filter.clear": "Filter entfernen",
+      "edit.filter.none": "Nichts gefunden.",
+      "edit.filter.box": "Aufgelistet sind nur Einträge mit Verknüpfung zu {box}.",
+      "edit.done": "Fertig",
+      "about.curator:for_you": "Eine ausgewogene Mischung aus starken Treffern, passenden Wiederholungen und etwas Neuem.",
+      "about.curator:best_bets": "Die stärksten ungesehenen Treffer, wenn du jetzt eine sichere Wahl willst.",
+      "about.curator:new_arrivals": "Deine besten Treffer unter den zuletzt hinzugefügten Szenen.",
+      "about.curator:revisit": "Szenen, die dir gefallen haben, nach genügend Abstand wieder hervorgeholt.",
+      "about.curator:stretch": "Überwiegend dein Geschmack, wobei eine Grenze behutsam ausgetestet wird, um Neues zu finden.",
+      "about.curator:blind_spots": "Studios oder Tags, die du kaum schaust: gut, um Curator etwas beizubringen.",
+      "about.curator:dormant": "Ein Performer, Studio oder Tag, den du früher viel geschaut hast und der eine Weile pausiert.",
+      "about.more:performers_like": "Performer aus deiner Bibliothek, die einem deiner Favoriten (oder einem gewählten) ähneln.",
+      "about.more:history": "Was Curator dir zuletzt empfohlen hat.",
+      "about.spotlight": "Curators bester Tipp, groß; ↻ zeigt einen anderen.",
+      "about.bubbles": "Deine Favoriten und Radar-Performer mit der Zahl ihrer ungesehenen Szenen.",
+      "about.radar": "Ein Performer von deinem Radar: aus der Bibliothek und von der Stash-Box.",
+      "about.teaser": "Das Fenster zum Discover-Tab.",
+      "about.local:continue": "Angefangene Szenen und das Neue in deiner Bibliothek.",
+      "about.local:recently_added": "Die neuesten Szenen in deiner Bibliothek.",
+      "about.local:unwatched_favorites": "Noch nicht begonnene Szenen mit deinen Lieblings-Performern.",
+      "about.local:tag_of_the_day": "Szenen eines Tags, jeden Tag ein anderer.",
+      "about.local:rediscover": "Eine Szene, die du lange nicht gesehen hast.",
+      "about.local:studio_spotlight": "Szenen eines Studios, jeden Tag ein anderes.",
+      "about.local:top_rated": "Szenen, die du hoch bewertet hast.",
+      "about.local:random": "Eine zufällige Szene, die du noch nicht begonnen hast.",
+      "about.discover:pick": "Einer von Curators besten StashDB-Treffern, mit Begründung.",
+      "about.discover:faces": "Performer auf StashDB, die dir laut Curator gefallen dürften.",
+      "about.discover:matches": "Curators beste StashDB-Treffer, die nicht in deiner Bibliothek sind.",
+      "about.discover:like": "Was einer zuletzt gesehenen Szene ähnelt, in der Bibliothek und auf StashDB.",
+      "about.discover:fresh": "Die neuesten Veröffentlichungen auf StashDB, die zu dir passen.",
+      "about.discover:hunt": "Alles von einem Performer auf StashDB, das dir fehlt.",
+      "about.discover:shortlist": "Was du mit 📌 gemerkt hast.",
+      "about.discover:performers_like": "Performer auf StashDB, die einem deiner Favoriten (oder einem gewählten) ähneln.",
+      "about.box.trending": "Was auf dieser Stash-Box gerade beliebt ist.",
+      "about.box.favorites": "Das Neueste von deinen Favoriten auf dieser Stash-Box.",
+      "about.box.performers": "Das Neueste mit Performern aus deiner Bibliothek.",
+      "about.box.new": "Die neuesten Veröffentlichungen auf dieser Stash-Box.",
       "row.spotlight": "Im Rampenlicht",
       "row.radar": "Auf deinem Radar",
       "row.bubbles": "Deine Performer",
@@ -989,12 +1430,6 @@
       "row.curator.stretch": "Mal was anderes",
       "row.curator.blind_spots": "Blinde Flecken",
       "row.curator.dormant": "Lange ruhend",
-      "row.curator.for_you.about": "Eine ausgewogene Mischung aus starken Treffern, passenden Wiederholungen und etwas Neuem.",
-      "row.curator.best_bets.about": "Die stärksten ungesehenen Treffer, wenn du jetzt eine sichere Wahl willst.",
-      "row.curator.revisit.about": "Szenen, die dir gefallen haben, nach genügend Abstand wieder hervorgeholt.",
-      "row.curator.stretch.about": "Überwiegend dein Geschmack, wobei eine Grenze behutsam ausgetestet wird, um Neues zu finden.",
-      "row.curator.blind_spots.about": "Studios oder Tags, die du kaum schaust: gut, um Curator etwas beizubringen.",
-      "row.curator.dormant.about": "Ein Performer, Studio oder Tag, den du früher viel geschaut hast und der eine Weile pausiert.",
       "row.box.favorites": "Neu von deinen {box}-Favoriten",
       "row.box.trending": "Angesagt auf {box}",
       "row.box.performers": "Neu auf {box} mit deinen Performern",
@@ -1010,8 +1445,6 @@
       "action.save": "Speichern",
       "action.cancel": "Abbrechen",
       "action.reset": "Standard wiederherstellen",
-      "action.up": "Nach oben",
-      "action.down": "Nach unten",
       "action.play": "Abspielen",
       "action.details": "Details",
       "action.nextPick": "↻ Anderer Tipp",
@@ -1113,7 +1546,6 @@
       "spotlight.local": "Aus deinen Bestbewerteten",
       "spotlight.random": "Tipp des Tages",
       "customise.title": "Stashboard anpassen",
-      "customise.hint": "Wähle, was auf der Startseite steht und in welcher Reihenfolge. Wird in Stash gespeichert und gilt in jedem Browser.",
       "customise.unsupported": "Hier nicht unterstützt (nur {known}): {names}",
       "customise.noBoxes": "Trage StashDB unter Einstellungen → Metadatenanbieter → Stash-Box-Endpunkte ein, um dessen Zeilen zu bekommen.",
       "notice.oldCurator": "Stash Curator steckt jetzt in Stashboard. Deinstalliere das separate Plugin Stash Curator (Einstellungen → Plugins), sonst läuft Curator doppelt. Deine Curator-Daten wurden übernommen.",
@@ -1137,24 +1569,45 @@
   function rowTitle(lang, id, env, picked) {
     const row = parseRowId(id);
     if (!row) return id;
-    if (row.source === "spotlight") return t(lang, "row.spotlight");
-    if (row.source === "radar") return t(lang, "row.radar");
-    if (row.source === "bubbles") return t(lang, "row.bubbles");
+    if (SINGLE_IDS.includes(row.source)) return t(lang, `row.${row.source}`);
     if (row.source === "local") {
       if ((row.kind === "tag_of_the_day" || row.kind === "studio_spotlight") && !picked) return t(lang, `row.local.${row.kind}.plain`);
       return t(lang, `row.local.${row.kind}`, { name: picked && picked.name });
     }
     if (row.source === "curator") return t(lang, `row.curator.${row.lane}`);
-    if (row.source === "discover") return t(lang, row.kind === "like" && !picked ? "row.discover.like.plain" : `row.discover.${row.kind}`, { name: picked && picked.name });
+    if (row.source === "discover" || row.source === "more") {
+      const key = `row.${row.source}.${row.kind}`;
+      const named = row.kind === "like" || row.kind === "performers_like";
+      return t(lang, named && !picked ? `${key}.plain` : key, { name: picked && picked.name });
+    }
     const box = (env.boxes || []).find((b) => b.host === row.host);
     return t(lang, `row.box.${row.kind}`, { box: box ? box.name : row.host });
   }
 
-  // What a module is about, shown when its heading is hovered. Only
-  // Curator's lanes have one; "" otherwise.
+  // A module's heading: the one given to it, else the row's, followed by
+  // what it's narrowed to.
+  function entryTitle(lang, entry, env, picked) {
+    if (entry.title) return entry.title;
+    const row = parseRowId(entry.id);
+    const filter = entry.filter;
+    if (row && row.source === "local") {
+      if (row.kind === "tag_of_the_day" && filter && filter.tag) return t(lang, "row.local.tag.fixed", { name: filter.tag.name });
+      if (row.kind === "studio_spotlight" && filter && filter.studio) return t(lang, "row.local.studio.fixed", { name: filter.studio.name });
+    }
+    if (filter && filter.performer && row && row.kind === "performers_like") return rowTitle(lang, entry.id, env, filter.performer);
+    const names = filterNames(filter);
+    const title = rowTitle(lang, entry.id, env, picked);
+    return names.length ? `${title} · ${names.join(", ")}` : title;
+  }
+
+  // What a module is about, shown when its heading is hovered; "" for the
+  // ones whose heading says it all.
   function rowDescription(lang, id) {
     const row = parseRowId(id);
-    return row && row.source === "curator" ? t(lang, `row.curator.${row.lane}.about`) : "";
+    if (!row) return "";
+    const key = row.source === "box" ? `about.box.${row.kind}` : `about.${baseId(id)}`;
+    const text = t(lang, key);
+    return text === key ? "" : text;
   }
 
   function sceneTitle(scene) {
@@ -1213,7 +1666,7 @@
 
   // Favourites and radar performers, once each (favourites first), with
   // their unwatched counts: the ones with something new first, most first.
-  function bubbleOrder(favourites, radar, counts) {
+  function bubbleOrder(favourites, radar, counts, max) {
     const seen = new Set();
     const people = [];
     for (const p of [...(favourites || []), ...(radar || [])]) {
@@ -1221,7 +1674,7 @@
       seen.add(p.id);
       people.push(p);
     }
-    return people.slice(0, BUBBLES_MAX)
+    return people.slice(0, max || BUBBLES_MAX)
       .map((p, i) => ({ ...p, radar: !!radarSince(p), unwatched: (counts && counts[`p${i}`] && counts[`p${i}`].count) || 0, order: i }))
       .sort((a, b) => (b.unwatched > 0) - (a.unwatched > 0) || b.unwatched - a.unwatched || a.order - b.order);
   }
@@ -1237,7 +1690,7 @@
 
   const api = {
     PLUGIN_ID, OLD_CURATOR_ID, CURATOR_TAKEN, KNOWN_BOXES, boxFromConfig, usableBoxes,
-    LOCAL_ROWS, CURATOR_LANES, BOX_ROWS, DEFAULT_ON, MODULES, moduleSize, THEMES, moduleTheme, UPNEXT_TOTAL, TAG_CHIPS, ZONES, rowZone, byZone, availableRows, parseRowId, defaultLayout,
+    LOCAL_ROWS, CURATOR_LANES, BOX_ROWS, DEFAULT_ON, MODULES, moduleSize, THEMES, moduleTheme, TAG_CHIPS, ZONES, rowZone, byZone, availableRows, parseRowId, defaultLayout,
     resolveLayout, visibleRows, readSettings, serializeLayout,
     dayKey, hashSeed, rowSeed, isoDate,
     REDISCOVER_DAYS, CONTINUE_OVERFETCH, pastWatched, localRowQuery, PICK_MIN_SCENES, pickQuery, localRowLink,
@@ -1250,6 +1703,9 @@
     CACHE_PREFIX, cacheGet, cacheSet, cacheClear,
     oldCuratorEnabled, takeOverCuratorSettings, curatorSceneIds, orderByIds,
     STRINGS, langOf, t, rowTitle, rowDescription, formatDuration, sceneTitle, sceneProgress, minutesLeft, daysAgo, whenText, stars,
+    MORE_ROWS, baseId, countRange, minSpan, filterKinds, filterBox, cleanFilter, stashIdFor, narrowQuery,
+    slateFilterArgs, expandFilterArgs, filterNames, packLines, fitLines, growingIds, tabEntries, moveEntry, stepEntry,
+    updateEntry, canAdd, addEntry, removeEntry, spanAt, entryTitle,
     BUBBLES_MAX, unwatchedCountsQuery, bubbleOrder
   };
 

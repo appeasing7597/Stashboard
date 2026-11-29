@@ -29,7 +29,7 @@ test("usableBoxes keeps one box per host and names the unsupported ones", () => 
 test("the default layout turns on the default rows that are available", () => {
   const plain = c.defaultLayout(env({ boxes: [] }));
   assert.deepEqual(plain.filter((r) => r.on).map((r) => r.id), [
-    "spotlight", "local:continue", "bubbles", "local:tag_of_the_day", "local:studio_spotlight", "local:rediscover", "local:random", "radar"
+    "spotlight", "local:continue", "bubbles", "local:tag_of_the_day", "local:studio_spotlight", "local:rediscover", "local:random", "teaser", "radar"
   ]);
   const full = c.defaultLayout(env({ curator: true }));
   const on = full.filter((r) => r.on).map((r) => r.id);
@@ -61,11 +61,13 @@ test("a saved layout keeps its order and choices, and new rows join in their def
     { id: "local:random", on: false }
   ];
   const layout = c.resolveLayout(saved, env({ curator: true }));
-  assert.deepEqual(layout.slice(0, 2 + c.DISCOVER_ROWS.length).map((r) => [r.id, r.on]),
-    [["local:random", true], ...c.DISCOVER_ROWS.map((k) => [`discover:${k}`, true]), ["radar", true]]);
-  assert.deepEqual(layout.slice(2 + c.DISCOVER_ROWS.length, 4 + c.DISCOVER_ROWS.length).map((r) => r.id), ["box:stashdb.org:trending", "box:stashdb.org:favorites"]);
+  const discover = c.DISCOVER_ROWS.filter((k) => k !== "performers_like");
+  assert.deepEqual(layout.slice(0, 2 + discover.length).map((r) => [r.id, r.on]),
+    [["local:random", true], ...discover.map((k) => [`discover:${k}`, true]), ["radar", true]]);
+  assert.deepEqual(layout.slice(2 + discover.length, 4 + discover.length).map((r) => r.id), ["box:stashdb.org:trending", "box:stashdb.org:favorites"]);
   assert.deepEqual(layout.slice(layout.findIndex((r) => r.id === "local:continue")).slice(0, 3).map((r) => r.id), ["local:continue", "bubbles", "curator:for_you"]);
   assert.ok(!layout.some((r) => r.id === "bogus:row"));
+  assert.deepEqual(c.tabEntries(layout, env({ curator: true })).library.slice(-1).map((r) => r.id), ["teaser"], "the banner joins at the end");
   assert.equal(layout.filter((r) => r.id === "local:random").length, 1);
   assert.equal(new Set(layout.map((r) => r.id)).size, layout.length);
 });
@@ -478,15 +480,111 @@ test("Discover helpers: similar ids, pages, picks, hunt targets and the tab in t
   assert.equal(c.tabSearch("?stashboard=discover", "home"), "");
 });
 
-test("every Curator lane's heading has a description in both languages, other modules none", () => {
-  const core = require("../plugin/stashboard-core.js");
-  const lanes = core.availableRows({ curator: true, boxes: [], disableExternal: true }).filter((id) => id.startsWith("curator:"));
-  assert.equal(lanes.length, 6);
-  for (const lang of ["en", "de"]) {
-    for (const id of lanes) {
-      const text = core.rowDescription(lang, id);
-      assert.ok(text && !text.startsWith("row."), `${lang} ${id}`);
+test("every module says what it's about, in both languages", () => {
+  for (const id of c.availableRows(env({ curator: true }))) {
+    for (const lang of ["en", "de"]) {
+      const text = c.rowDescription(lang, id);
+      assert.ok(text && !/^(about|row)\./.test(text), `${lang} ${id}`);
+      assert.ok(!c.rowTitle(lang, id, env({ curator: true }), null).startsWith("row."), `${lang} title ${id}`);
     }
-    assert.equal(core.rowDescription(lang, "local:continue"), "");
+    assert.ok(["spotlight", "bubbles", "teaser"].includes(id) || c.moduleTheme(id), `theme ${id}`);
   }
+});
+
+const everything = () => env({ curator: true });
+const sum = (list) => list.reduce((n, e) => n + e.span, 0);
+
+test("the default layout fills its lines on both tabs", () => {
+  const tabs = c.tabEntries(c.defaultLayout(everything()), everything());
+  for (const tab of ["library", "discover"]) {
+    assert.ok(c.packLines(tabs[tab]).every((line) => sum(line) === 12), tab);
+  }
+});
+
+test("a 3.x layout keeps the look of stretched lines; a 4.0 layout is taken as it is", () => {
+  const first = ["local:random", "local:rediscover", "bubbles"];
+  const saved = [...first, ...c.availableRows(everything()).filter((id) => !first.includes(id))].map((id) => ({ id, on: first.includes(id) }));
+  const old = c.resolveLayout(saved, everything());
+  assert.deepEqual(old.slice(0, 2).map((e) => [e.id, e.span, e.tab]), [["local:random", 5, "library"], ["local:rediscover", 7, "library"]]);
+  const now = c.resolveLayout([{ id: "local:random", on: true, span: 3, tab: "discover" }], everything());
+  assert.deepEqual(now[0], { id: "local:random", on: true, tab: "discover", span: 3, count: 1 });
+});
+
+test("widths and counts stay in their bounds, titles and filters are cleaned", () => {
+  const [e] = c.resolveLayout([{ id: "spotlight", on: true, span: 1, count: 30, title: "  Mine  ", tab: "nowhere", filter: { tag: { id: 1, name: "x" } } }], everything());
+  assert.deepEqual(e, { id: "spotlight", on: true, tab: "library", span: 4, count: 5, title: "Mine" });
+  assert.deepEqual(c.moduleSize("local:top_rated", { span: 40, count: 99 }), { span: 12, count: 40 });
+  assert.deepEqual(c.moduleSize("box:fansdb.cc:new", { count: 24 }), { span: 4, count: 24, more: 24 });
+  assert.deepEqual(c.cleanFilter("local:tag_of_the_day", { tag: { id: 5, name: "A" }, studio: { id: 1, name: "S" } }), { tag: { id: "5", name: "A" } });
+  assert.equal(c.cleanFilter("local:continue", { tag: { id: "5", name: "A" } }), null);
+  assert.equal(c.resolveLayout([{ id: "teaser", on: true, span: 6, tab: "discover" }], everything())[0].tab, "library", "the banner stays on Home");
+});
+
+test("only kinds with a filter can be on the page more than once", () => {
+  assert.deepEqual(c.parseRowId("local:top_rated#2"), { source: "local", kind: "top_rated" });
+  for (const id of ["spotlight#2", "local:continue#2", "local:top_rated#x", "local:top_rated#2#3"]) assert.equal(c.parseRowId(id), null, id);
+  const layout = c.defaultLayout(everything());
+  const first = c.addEntry(layout, "local:tag_of_the_day", "library");
+  assert.equal(first.id, "local:tag_of_the_day#2");
+  const second = c.addEntry(first.layout, "local:tag_of_the_day", "discover");
+  assert.equal(second.id, "local:tag_of_the_day#3");
+  assert.equal(c.tabEntries(second.layout, everything()).discover.slice(-1)[0].id, second.id);
+  assert.equal(c.addEntry(layout, "spotlight", "library").id, null);
+  assert.equal(c.addEntry(layout, "local:top_rated", "library").id, "local:top_rated", "the switched-off one first");
+  assert.equal(c.moduleTheme(second.id).icon, "🏷");
+  assert.equal(c.rowDescription("en", second.id), c.rowDescription("en", "local:tag_of_the_day"));
+  const filtered = c.updateEntry(second.layout, second.id, { filter: { tag: { id: "3", name: "Outdoor" } } });
+  assert.equal(c.entryTitle("de", filtered.find((e) => e.id === second.id), everything(), null), "Tag: Outdoor");
+  assert.equal(c.entryTitle("de", { id: "curator:best_bets", filter: { studio: { id: "1", name: "Acme" } } }, everything(), null), "Beste Treffer · Acme");
+  assert.equal(c.entryTitle("de", { id: "curator:best_bets", title: "Meins" }, everything(), null), "Meins");
+  assert.ok(!c.removeEntry(filtered, second.id).some((e) => e.id === second.id), "a further one is gone");
+  const base = c.removeEntry(c.updateEntry(filtered, "local:tag_of_the_day", { title: "T" }), "local:tag_of_the_day").find((e) => e.id === "local:tag_of_the_day");
+  assert.equal(base.on, false);
+  assert.equal(base.title, undefined);
+  assert.deepEqual(c.resolveLayout(c.readSettings({ modules: c.serializeLayout(filtered) }).layout, everything()), filtered);
+});
+
+test("moving: before, after, onto the other tab, step by step", () => {
+  const layout = c.defaultLayout(everything());
+  const ids = (l, tab) => c.tabEntries(l, everything())[tab].map((e) => e.id);
+  assert.deepEqual(ids(c.moveEntry(layout, "bubbles", "library", "spotlight", false), "library").slice(0, 2), ["bubbles", "spotlight"]);
+  assert.deepEqual(ids(c.moveEntry(layout, "bubbles", "discover", "discover:pick", true), "discover").slice(0, 2), ["discover:pick", "bubbles"]);
+  assert.equal(ids(c.moveEntry(layout, "radar", "library", null), "library").slice(-1)[0], "radar");
+  assert.equal(c.moveEntry(layout, "radar", "library", "radar"), layout);
+  assert.deepEqual(ids(c.stepEntry(layout, "local:continue", -1, everything()), "library").slice(0, 2), ["local:continue", "spotlight"]);
+  assert.deepEqual(c.stepEntry(layout, "spotlight", -1, everything()), layout);
+});
+
+test("the banner needs something in Discover", () => {
+  let layout = c.defaultLayout(everything());
+  for (const e of c.tabEntries(layout, everything()).discover) layout = c.removeEntry(layout, e.id);
+  assert.ok(!c.tabEntries(layout, everything()).library.some((e) => e.id === "teaser"));
+});
+
+test("resizing snaps to twelfths and respects a module's smallest width", () => {
+  assert.equal(c.spanAt("local:random", 592, 1184, 16), 6);
+  assert.equal(c.spanAt("local:random", -50, 1184, 16), 3);
+  assert.equal(c.spanAt("spotlight", 10, 1184, 16), 4);
+  assert.equal(c.spanAt("local:random", 5000, 1184, 16), 12);
+});
+
+test("only a line with an empty module stretches", () => {
+  const list = [["a", 8], ["b", 4], ["c", 4], ["d", 5], ["e", 3], ["f", 6]].map(([id, span]) => ({ id, span }));
+  const grow = (...empty) => [...c.growingIds(list, new Set(empty))].sort();
+  assert.deepEqual(grow(), []);
+  assert.deepEqual(grow("d"), ["c", "e"]);
+  assert.deepEqual(grow("a"), ["b", "c"]);
+});
+
+test("filters reach the queries", () => {
+  const filter = { tag: { id: "1", name: "Outdoor" }, studio: { id: "2", name: "Acme" }, performer: { id: "3", name: "Jane" } };
+  const q = c.narrowQuery(c.localRowQuery("top_rated", { count: 4, seed: 1, now: 0 }), filter);
+  assert.deepEqual(q.scene_filter.tags, { value: ["1"], modifier: "INCLUDES", depth: 0 });
+  assert.deepEqual(q.scene_filter.performers, { value: ["3"], modifier: "INCLUDES" });
+  assert.ok(q.scene_filter.rating100);
+  assert.deepEqual(c.slateFilterArgs(filter), { include_tags: ["Outdoor"], studio_ids: ["2"], performer_ids: ["3"] });
+  assert.deepEqual(c.expandFilterArgs(filter), { include_tags: ["Outdoor"], studio_names: ["Acme"], performer_names: ["Jane"] });
+  assert.deepEqual(c.slateFilterArgs(null), {});
+  assert.equal(c.stashIdFor({ stash_ids: [{ endpoint: "x", stash_id: "y" }] }, { endpoint: "x" }), "y");
+  assert.deepEqual(c.boxRowInput("new", { count: 4, now: 0, studioIds: ["s"] }).studios, { value: ["s"], modifier: "INCLUDES" });
 });
