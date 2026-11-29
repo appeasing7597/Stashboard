@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Hovering (or focusing) the heading of a Curator module on the front page, such as **Best bets**,
+  shows what it's about.
+
 ## 3.2.0 — 2026-11-28
 
 ### Added

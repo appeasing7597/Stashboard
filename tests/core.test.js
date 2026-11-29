@@ -477,3 +477,16 @@ test("Discover helpers: similar ids, pages, picks, hunt targets and the tab in t
   assert.equal(c.tabSearch("?a=1", "discover"), "?a=1&stashboard=discover");
   assert.equal(c.tabSearch("?stashboard=discover", "home"), "");
 });
+
+test("every Curator lane's heading has a description in both languages, other modules none", () => {
+  const core = require("../plugin/stashboard-core.js");
+  const lanes = core.availableRows({ curator: true, boxes: [], disableExternal: true }).filter((id) => id.startsWith("curator:"));
+  assert.equal(lanes.length, 6);
+  for (const lang of ["en", "de"]) {
+    for (const id of lanes) {
+      const text = core.rowDescription(lang, id);
+      assert.ok(text && !text.startsWith("row."), `${lang} ${id}`);
+    }
+    assert.equal(core.rowDescription(lang, "local:continue"), "");
+  }
+});

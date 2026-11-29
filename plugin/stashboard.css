@@ -80,6 +80,38 @@
   text-transform: uppercase;
   color: var(--stashboard-muted);
 }
+/* What a module is about, shown while its heading is hovered or focused */
+.stashboard-about {
+  position: relative;
+}
+.stashboard-about h2 {
+  cursor: help;
+}
+.stashboard-about-tip {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  width: max-content;
+  max-width: min(320px, 80vw);
+  padding: 8px 10px;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  color: #f5f8fa;
+  background: #1c262e;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 6px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.15s ease, visibility 0.15s ease;
+}
+.stashboard-about:hover .stashboard-about-tip,
+.stashboard-about:focus-within .stashboard-about-tip {
+  visibility: visible;
+  opacity: 1;
+}
 /* A module's own colour and symbol */
 .stashboard-module.has-theme {
   --tint: hsl(var(--hue) 75% 62%);

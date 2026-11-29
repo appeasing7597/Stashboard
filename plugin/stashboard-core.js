@@ -836,6 +836,12 @@
       "row.curator.stretch": "Stretch",
       "row.curator.blind_spots": "Blind spots",
       "row.curator.dormant": "Dormant",
+      "row.curator.for_you.about": "A balanced shelf of strong matches, timely revisits, and a little discovery.",
+      "row.curator.best_bets.about": "The strongest unwatched matches for when you want a dependable choice now.",
+      "row.curator.revisit.about": "Scenes you have enjoyed before, brought back after enough time away.",
+      "row.curator.stretch.about": "Mostly your taste, with one boundary gently challenged to find something new.",
+      "row.curator.blind_spots.about": "Studios or tags you barely watch, worth teaching Curator about.",
+      "row.curator.dormant.about": "A performer, studio, or tag you used to watch a lot, parked for a while.",
       "row.box.favorites": "New from your {box} favourites",
       "row.box.trending": "Trending on {box}",
       "row.box.performers": "New on {box} with your performers",
@@ -983,6 +989,12 @@
       "row.curator.stretch": "Mal was anderes",
       "row.curator.blind_spots": "Blinde Flecken",
       "row.curator.dormant": "Lange ruhend",
+      "row.curator.for_you.about": "Eine ausgewogene Mischung aus starken Treffern, passenden Wiederholungen und etwas Neuem.",
+      "row.curator.best_bets.about": "Die stärksten ungesehenen Treffer, wenn du jetzt eine sichere Wahl willst.",
+      "row.curator.revisit.about": "Szenen, die dir gefallen haben, nach genügend Abstand wieder hervorgeholt.",
+      "row.curator.stretch.about": "Überwiegend dein Geschmack, wobei eine Grenze behutsam ausgetestet wird, um Neues zu finden.",
+      "row.curator.blind_spots.about": "Studios oder Tags, die du kaum schaust: gut, um Curator etwas beizubringen.",
+      "row.curator.dormant.about": "Ein Performer, Studio oder Tag, den du früher viel geschaut hast und der eine Weile pausiert.",
       "row.box.favorites": "Neu von deinen {box}-Favoriten",
       "row.box.trending": "Angesagt auf {box}",
       "row.box.performers": "Neu auf {box} mit deinen Performern",
@@ -1138,6 +1150,13 @@
     return t(lang, `row.box.${row.kind}`, { box: box ? box.name : row.host });
   }
 
+  // What a module is about, shown when its heading is hovered. Only
+  // Curator's lanes have one; "" otherwise.
+  function rowDescription(lang, id) {
+    const row = parseRowId(id);
+    return row && row.source === "curator" ? t(lang, `row.curator.${row.lane}.about`) : "";
+  }
+
   function sceneTitle(scene) {
     const file = scene && scene.files && scene.files[0];
     return (scene && scene.title) || (file && file.basename) || `#${scene && scene.id}`;
@@ -1230,7 +1249,7 @@
     DISCOVER_PAGES, discoverPage, seededPick, huntTargets, TAB_PARAM, tabOf, tabSearch,
     CACHE_PREFIX, cacheGet, cacheSet, cacheClear,
     oldCuratorEnabled, takeOverCuratorSettings, curatorSceneIds, orderByIds,
-    STRINGS, langOf, t, rowTitle, formatDuration, sceneTitle, sceneProgress, minutesLeft, daysAgo, whenText, stars,
+    STRINGS, langOf, t, rowTitle, rowDescription, formatDuration, sceneTitle, sceneProgress, minutesLeft, daysAgo, whenText, stars,
     BUBBLES_MAX, unwatchedCountsQuery, bubbleOrder
   };
 

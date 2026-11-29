@@ -718,9 +718,19 @@
     }
   }
 
+  // A module's heading; with a description, that shows on hover or focus.
+  function heading(id, theme, title, about) {
+    const tip = about ? `stashboard-about-${id.replace(/[^a-z0-9]+/gi, "-")}` : null;
+    const h2 = h("h2", tip ? { tabIndex: 0, "aria-describedby": tip } : null,
+      theme ? h("span", { className: "stashboard-module-icon", "aria-hidden": true }, theme.icon) : null, title);
+    return tip
+      ? h("span", { className: "stashboard-about" }, h2, h("span", { id: tip, role: "tooltip", className: "stashboard-about-tip" }, about))
+      : h2;
+  }
+
   // A module: a tile on the page, as wide as Core.moduleSize says. Modules
   // in a line grow to fill it when a neighbour has nothing to show.
-  function Module({ id, sizeOf, span, title, href, label, extra, className, innerRef, children }) {
+  function Module({ id, sizeOf, span, title, about, href, label, extra, className, innerRef, children }) {
     const link = href ? h(Link, { to: href, className: "stashboard-view-all" }, label) : null;
     const theme = Core.moduleTheme(sizeOf || id);
     const style = { "--span": span || Core.moduleSize(sizeOf || id).span };
@@ -733,7 +743,7 @@
     },
       title || extra || link
         ? h("header", { className: "stashboard-module-head" },
-          title ? h("h2", null, theme ? h("span", { className: "stashboard-module-icon", "aria-hidden": true }, theme.icon) : null, title) : h("span"),
+          title ? heading(id, theme, title, about) : h("span"),
           h("span", { className: "stashboard-module-extra" }, extra || null, link))
         : null,
       children);
@@ -1121,7 +1131,7 @@
     const { ref, state } = useModuleData(() => loadCuratorRow("for_you", { ...ctx, seed, count: Core.moduleSize(id).count }), `${id}|${seed}|${ctx.refresh}`);
     const scenes = (state.data && state.data.scenes) || [];
     if (state.status === "done" && !scenes.length) return h(Empty, { id, innerRef: ref });
-    return h(Module, { id, innerRef: ref, title: Core.rowTitle(lang, id, env, null) },
+    return h(Module, { id, innerRef: ref, title: Core.rowTitle(lang, id, env, null), about: Core.rowDescription(lang, id) },
       moduleBody(state, lang, null, () => h("ol", { className: `stashboard-top is-${scenes.length}` },
         scenes.map((scene, i) => h("li", { key: scene.id, className: `stashboard-scene stashboard-rank is-rank-${i + 1}`, "data-scene": scene.id },
           h(SceneThumb, { scene, className: "stashboard-rank-thumb" },
@@ -1236,7 +1246,7 @@
     const data = state.data || {};
     if (state.status === "done" && !data.scenes.length) return h(Empty, { id, innerRef: ref });
     const href = row.source === "local" ? Core.localRowLink(row.kind, data.picked) : null;
-    return h(Module, { id, innerRef: ref, title: Core.rowTitle(lang, id, env, data.picked || null), href, label: Core.t(lang, "action.viewAll") },
+    return h(Module, { id, innerRef: ref, title: Core.rowTitle(lang, id, env, data.picked || null), about: Core.rowDescription(lang, id), href, label: Core.t(lang, "action.viewAll") },
       moduleBody(state, lang, null, () => h("div", { className: "stashboard-tile" }, data.scenes.map((scene) => h(MiniScene, { key: scene.id, scene })))));
   }
 
