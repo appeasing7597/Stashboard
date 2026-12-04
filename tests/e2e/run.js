@@ -578,8 +578,13 @@ async function main() {
       await page.mouse.move(a.x + Math.min(20, a.width / 2), a.y + a.height / 2);
       await page.mouse.down();
       await page.mouse.move(a.x + 40, a.y + a.height / 2 + 10, { steps: 3 });
-      const b = await to.boundingBox();
-      await page.mouse.move(b.x + b.width * fx, b.y + Math.min(b.height * fy, 20), { steps: 8 });
+      // The page shows where the box would land while it's dragged, so the
+      // target can move on the way: aim again once it's settled.
+      for (let i = 0; i < 3; i++) {
+        const b = await to.boundingBox();
+        await page.mouse.move(b.x + b.width * fx, b.y + Math.min(b.height * fy, 20), { steps: i ? 2 : 8 });
+        await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => null))));
+      }
       await page.mouse.up();
       // The boxes slide to their new places; wait until they're there.
       await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => null))));
@@ -661,6 +666,7 @@ async function main() {
       /# 3/.test(await slot("local:continue").locator(".stashboard-edit-stepper.is-count").innerText()));
     await bar("local:random", "remove");
 
+    await toTop();
     await dragTo(slot("local:rediscover").locator(".stashboard-edit-drag"), page.locator('.stashboard-tabs [data-tab="discover"]'));
     check("dropping a box on a tab moves it there", !(await slots()).includes("local:rediscover"));
 

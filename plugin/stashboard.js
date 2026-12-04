@@ -2027,6 +2027,9 @@
       const scroll = setInterval(() => {
         const dy = !moved ? 0 : point.y < SCROLL_EDGE ? -SCROLL_STEP : point.y > window.innerHeight - SCROLL_EDGE ? SCROLL_STEP : 0;
         if (!dy || (current.target && current.target.onTab)) return;
+        // Not while heading for the tabs: the page would scroll them away.
+        const over = document.elementFromPoint(point.x, point.y);
+        if (over && over.closest(".stashboard-toolbar")) return;
         window.scrollBy(0, dy);
         aim();
       }, 30);
