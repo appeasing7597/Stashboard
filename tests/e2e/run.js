@@ -574,6 +574,14 @@ async function main() {
     // A real drag with the mouse, from one element to a point in another.
     let dragInfo = null;
     const dragTo = async (from, to, fx = 0.5, fy = 0.5) => {
+      await page.evaluate(() => {
+        window.__dragLog = [];
+        if (window.__dragLogOn) return;
+        window.__dragLogOn = true;
+        for (const type of ["pointerdown", "pointerup", "pointercancel", "dragstart", "keydown"]) {
+          window.addEventListener(type, (e) => window.__dragLog.push(`${type}:${e.target && e.target.className}:${Math.round(e.clientX)},${Math.round(e.clientY)}`), true);
+        }
+      });
       await from.scrollIntoViewIfNeeded();
       const a = await from.boundingBox();
       await page.mouse.move(a.x + Math.min(20, a.width / 2), a.y + a.height / 2);
@@ -598,6 +606,7 @@ async function main() {
         y: window.scrollY, h: window.innerHeight,
         drop: document.querySelectorAll(".stashboard-tab.is-drop").length,
         ghost: !!document.querySelector(".stashboard-drag-ghost"),
+        log: window.__dragLog,
         tab: (() => { const r = document.querySelector('.stashboard-tabs [data-tab="discover"]').getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y)]; })()
       }));
       await page.mouse.up();
