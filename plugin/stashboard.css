@@ -80,6 +80,52 @@
 .stashboard-slot-body > .stashboard-row-empty {
   display: none;
 }
+
+/* A line of fixed height: every box in it as high as chosen, and what's
+   inside fits (FitGrid sizes the pictures; lists scroll). Only where boxes
+   sit side by side; on narrow screens they're as high as their content. */
+@media (min-width: 901px) {
+  .stashboard-slot.is-fixed > .stashboard-slot-body {
+    flex: none;
+    height: var(--h);
+    min-height: 0;
+  }
+  .stashboard-slot.is-fixed > .stashboard-slot-body > * {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+  .stashboard-slot.is-fixed .stashboard-fit,
+  .stashboard-slot.is-fixed .stashboard-mosaic {
+    flex: 1 1 0;
+    height: auto;
+    min-height: 0;
+  }
+  /* One picture beside its text: as high as the line lets it be. */
+  .stashboard-slot.is-fixed .stashboard-memory {
+    flex: 1 1 0;
+    grid-template-rows: minmax(0, 1fr);
+    min-height: 0;
+  }
+  .stashboard-slot.is-fixed .stashboard-memory .stashboard-thumb {
+    height: 100%;
+    max-height: 100%;
+    aspect-ratio: auto;
+  }
+  .stashboard-slot.is-fixed .stashboard-upnext,
+  .stashboard-slot.is-fixed .stashboard-chart,
+  .stashboard-slot.is-fixed .stashboard-faces,
+  .stashboard-slot.is-fixed .stashboard-bubbles {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+}
+/* Fitted to a height: the pictures as big as fits, centred. */
+.stashboard-fit.is-fitted {
+  justify-content: center;
+  align-content: center;
+}
 .stashboard-module {
   position: relative;
   display: flex;
@@ -595,18 +641,11 @@
   padding: 0;
   list-style: none;
 }
-.stashboard-top .stashboard-rank:first-child {
+/* How many columns comes from FitGrid; number one takes two by two when
+   there's room for it. */
+.stashboard-top.is-featured .stashboard-rank:first-child {
+  grid-column: span 2;
   grid-row: span 2;
-}
-.stashboard-top.is-1,
-.stashboard-top.is-2,
-.stashboard-top.is-3 {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-.stashboard-top.is-1 .stashboard-rank:first-child,
-.stashboard-top.is-2 .stashboard-rank:first-child,
-.stashboard-top.is-3 .stashboard-rank:first-child {
-  grid-row: auto;
 }
 .stashboard-thumb.stashboard-rank-thumb {
   height: 100%;
@@ -1623,9 +1662,6 @@
   .stashboard-radar-scenes { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
 @container (max-width: 559px) {
-  .stashboard-top,
-  .stashboard-top:not(.is-1, .is-2, .is-3) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .stashboard-top .stashboard-rank:first-child { grid-column: 1 / -1; grid-row: auto; }
   .stashboard-top .stashboard-rank:first-child .stashboard-rank-number { font-size: 4.6rem; }
   .stashboard-rank-crown { display: none; }
   .stashboard-spotlight-content { padding: 1.25rem; }
@@ -1635,11 +1671,6 @@
 }
 @container (max-width: 419px) {
   .stashboard-memory { grid-template-columns: minmax(0, 1fr); }
-}
-/* More than five places: rows of four, number one over two of them. */
-@container (min-width: 560px) {
-  .stashboard-top:not(.is-1, .is-2, .is-3) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .stashboard-top:not(.is-1, .is-2, .is-3) .stashboard-rank:first-child { grid-column: span 2; }
 }
 .stashboard-rank:nth-child(n + 4) {
   --rank-a: hsl(var(--hue, 45) 90% 80%);
@@ -1684,23 +1715,45 @@
   cursor: grabbing;
   user-select: none;
 }
-.stashboard-slot.is-dragged {
-  opacity: 0.4;
+/* The dragged box, where it would land: a placeholder of its own size. */
+.stashboard.is-editing .stashboard-slot.is-dragged {
+  outline: 2px solid var(--stashboard-accent);
+  background: rgba(47, 143, 216, 0.14);
 }
-.stashboard-slot.is-drop-before::before,
-.stashboard-slot.is-drop-after::after {
-  content: "";
+.stashboard-slot.is-dragged > * {
+  opacity: 0.3;
+}
+.stashboard.is-resizing-width,
+.stashboard.is-resizing-width * {
+  cursor: ew-resize !important;
+  user-select: none;
+}
+.stashboard.is-resizing-height,
+.stashboard.is-resizing-height * {
+  cursor: ns-resize !important;
+  user-select: none;
+}
+.stashboard.is-editing .stashboard-slot.is-resizing-width,
+.stashboard.is-editing .stashboard-slot.is-resizing-height {
+  outline: 2px solid var(--stashboard-accent);
+}
+.stashboard-resize-label {
   position: absolute;
-  top: 0;
-  bottom: 0;
-  z-index: 40;
-  width: 6px;
-  border-radius: 3px;
+  bottom: 14px;
+  left: 50%;
+  z-index: 45;
+  padding: 4px 10px;
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  border-radius: 6px;
   background: var(--stashboard-accent);
-  box-shadow: 0 0 10px var(--stashboard-accent);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  transform: translateX(-50%);
+  pointer-events: none;
 }
-.stashboard-slot.is-drop-before::before { left: -12px; }
-.stashboard-slot.is-drop-after::after { right: -12px; }
 .stashboard-tab.is-drop {
   outline: 2px solid var(--stashboard-accent);
   background: rgba(47, 143, 216, 0.35);
@@ -1809,6 +1862,22 @@
 }
 .stashboard-resize.is-left { left: -9px; }
 .stashboard-resize.is-right { right: -9px; }
+.stashboard-resize.is-bottom {
+  top: auto;
+  right: 25%;
+  bottom: -11px;
+  left: 25%;
+  width: auto;
+  height: 14px;
+  cursor: ns-resize;
+}
+.stashboard-resize.is-bottom::after {
+  top: 4px;
+  left: 50%;
+  width: 44px;
+  height: 6px;
+  margin: 0 0 0 -22px;
+}
 .stashboard-slot-placeholder {
   flex: 1;
   padding: 24px 16px;
@@ -1825,7 +1894,8 @@
 }
 @media (max-width: 900px) {
   .stashboard-resize,
-  .stashboard-edit-stepper.is-span { display: none; }
+  .stashboard-edit-stepper.is-span,
+  .stashboard-edit-stepper.is-height { display: none; }
 }
 
 /* A box's title and filter */

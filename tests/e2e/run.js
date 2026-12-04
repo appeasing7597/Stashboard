@@ -581,6 +581,8 @@ async function main() {
       const b = await to.boundingBox();
       await page.mouse.move(b.x + b.width * fx, b.y + Math.min(b.height * fy, 20), { steps: 8 });
       await page.mouse.up();
+      // The boxes slide to their new places; wait until they're there.
+      await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => null))));
     };
     const addBox = async (kind) => {
       await toTop();
@@ -613,6 +615,45 @@ async function main() {
     check("dragging a box's edge changes its width", (await spanOf("local:rediscover")) === oldSpan + 2, { oldSpan, after: await spanOf("local:rediscover") });
     const widths = await slot("local:rediscover").evaluate((el) => el.getBoundingClientRect().width / el.closest("[data-grid]").clientWidth);
     check("…and the box really is that wide", Math.abs(widths - (oldSpan + 2) / 12) < 0.02, widths);
+
+    // While dragging, the page already shows where the box would land; Escape calls it off.
+    const beforeDrag = await slots();
+    const grip = await slot("local:rediscover").locator(".stashboard-edit-drag").boundingBox();
+    const aim = await slot("spotlight").boundingBox();
+    await page.mouse.move(grip.x + 10, grip.y + grip.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(aim.x + 20, aim.y + aim.height / 2, { steps: 12 });
+    await page.waitForTimeout(300);
+    const during = await slots();
+    check("while dragging, the box already shows where it would land", during[0] === "local:rediscover" &&
+      await slot("local:rediscover").evaluate((el) => el.classList.contains("is-dragged")), during);
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+    await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => null))));
+    check("…and Escape puts it back", JSON.stringify(await slots()) === JSON.stringify(beforeDrag), await slots());
+
+    // The bottom edge sets the height of the whole line.
+    // A line with more than one box in it.
+    const lineIds = await page.evaluate(() => {
+      const top = (el) => Math.round(el.getBoundingClientRect().top);
+      const all = [...document.querySelectorAll("[data-grid] > [data-slot]")];
+      const lines = all.map((el) => all.filter((o) => top(o) === top(el)).map((o) => o.getAttribute("data-slot")));
+      return lines.find((l) => l.length > 1) || [];
+    });
+    const lead = lineIds[0];
+    const foot = await slot(lead).locator(".stashboard-resize.is-bottom").boundingBox();
+    const bodyBefore = await slot(lead).locator(".stashboard-slot-body").evaluate((el) => el.getBoundingClientRect().height);
+    await page.mouse.move(foot.x + foot.width / 2, foot.y + foot.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(foot.x + foot.width / 2, foot.y + foot.height / 2 + 120, { steps: 10 });
+    const label = await page.locator(".stashboard-resize-label").innerText().catch(() => "");
+    await page.mouse.up();
+    const lineHeights = await page.evaluate((ids) => ids.map((id) =>
+      Math.round(document.querySelector(`[data-slot="${id}"] > .stashboard-slot-body`).getBoundingClientRect().height)), lineIds);
+    check("dragging the bottom edge sets the height of the whole line", lineIds.length > 1 && /↕ \d+ px/.test(label) &&
+      lineHeights.every((x) => x === lineHeights[0]) && Math.abs(lineHeights[0] - (bodyBefore + 120)) <= 10, { lineIds, label, lineHeights, bodyBefore });
+    await slot(lead).locator(".stashboard-resize.is-bottom").dblclick();
+    check("…double-click: back to automatic", /auto/.test(await slot(lead).locator(".stashboard-edit-stepper.is-height").innerText()));
 
     await bar("local:studio_spotlight", "span-up");
     await bar("local:continue", "count-down");

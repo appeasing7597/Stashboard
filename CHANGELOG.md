@@ -1,5 +1,20 @@
 # Changelog
 
+## 4.1.0 — 2026-12-04
+
+### Added
+
+- **See it before you drop it.** While a box is dragged, the page already shows where it would
+  land; the others slide out of the way. Escape calls it off.
+- **Line height.** Drag a box's bottom edge (or use ↕ − / +) to set the height of its whole line;
+  double-click the edge to go back to automatic. Saved with the layout.
+
+### Fixed
+
+- More entries no longer break the picture: scene grids keep 16:9, fill their box and avoid a
+  lone tile in the last row; in a line of fixed height everything fits, as big as it can be.
+- Dragging over the gap between two boxes no longer sends the box to the end of the page.
+
 ## 4.0.0 — 2026-11-29
 
 ### Added
