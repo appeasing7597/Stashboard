@@ -585,6 +585,14 @@ async function main() {
         await page.mouse.move(b.x + b.width * fx, b.y + Math.min(b.height * fy, 20), { steps: i ? 2 : 8 });
         await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => null))));
       }
+      // Onto a tab: let go once it's marked as the place, as one would.
+      if (await to.evaluate((el) => !!el.closest(".stashboard-tabs"))) {
+        for (let i = 0; i < 10 && !(await page.locator(".stashboard-tab.is-drop").count()); i++) {
+          const b = await to.boundingBox();
+          await page.mouse.move(b.x + b.width * fx + (i % 2 ? 1 : -1), b.y + Math.min(b.height * fy, 20));
+          await page.waitForTimeout(100);
+        }
+      }
       await page.mouse.up();
       // The boxes slide to their new places; wait until they're there.
       await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => null))));
