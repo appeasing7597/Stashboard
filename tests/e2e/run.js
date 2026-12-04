@@ -574,7 +574,9 @@ async function main() {
     // A real drag with the mouse, from one element to a point in another.
     const dragTo = async (from, to, fx = 0.5, fy = 0.5) => {
       await from.scrollIntoViewIfNeeded();
-      // Wait until the page stands still, so the box is where it's measured.
+      // Wait until the page stands still (boxes slide after a change, the
+      // page may scroll), so the box is where it's measured.
+      await page.evaluate(() => Promise.all(document.getAnimations().map((x) => x.finished.catch(() => null))));
       await page.evaluate(() => new Promise((resolve) => {
         let last = -1;
         let still = 0;
