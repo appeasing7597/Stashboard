@@ -572,17 +572,20 @@ async function main() {
       await page.waitForSelector(".stashboard:not(.is-editing)");
     };
     // A real drag with the mouse, from one element to a point in another.
-    let dragInfo = null;
     const dragTo = async (from, to, fx = 0.5, fy = 0.5) => {
-      await page.evaluate(() => {
-        window.__dragLog = [];
-        if (window.__dragLogOn) return;
-        window.__dragLogOn = true;
-        for (const type of ["pointerdown", "pointerup", "pointercancel", "dragstart", "keydown"]) {
-          window.addEventListener(type, (e) => window.__dragLog.push(`${type}:${e.target && e.target.className}:${Math.round(e.clientX)},${Math.round(e.clientY)}`), true);
-        }
-      });
       await from.scrollIntoViewIfNeeded();
+      // Wait until the page stands still, so the box is where it's measured.
+      await page.evaluate(() => new Promise((resolve) => {
+        let last = -1;
+        let still = 0;
+        const tick = () => {
+          still = window.scrollY === last ? still + 1 : 0;
+          last = window.scrollY;
+          if (still >= 3) resolve();
+          else window.requestAnimationFrame(tick);
+        };
+        tick();
+      }));
       const a = await from.boundingBox();
       await page.mouse.move(a.x + Math.min(20, a.width / 2), a.y + a.height / 2);
       await page.mouse.down();
@@ -602,13 +605,6 @@ async function main() {
           await page.waitForTimeout(100);
         }
       }
-      dragInfo = await page.evaluate(() => ({
-        y: window.scrollY, h: window.innerHeight,
-        drop: document.querySelectorAll(".stashboard-tab.is-drop").length,
-        ghost: !!document.querySelector(".stashboard-drag-ghost"),
-        log: window.__dragLog,
-        tab: (() => { const r = document.querySelector('.stashboard-tabs [data-tab="discover"]').getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y)]; })()
-      }));
       await page.mouse.up();
       // The boxes slide to their new places; wait until they're there.
       await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => null))));
@@ -692,7 +688,7 @@ async function main() {
 
     await toTop();
     await dragTo(slot("local:rediscover").locator(".stashboard-edit-drag"), page.locator('.stashboard-tabs [data-tab="discover"]'));
-    check("dropping a box on a tab moves it there", !(await slots()).includes("local:rediscover"), { slots: await slots(), dragInfo });
+    check("dropping a box on a tab moves it there", !(await slots()).includes("local:rediscover"), await slots());
 
     await addBox("local:tag_of_the_day");
     const second = "local:tag_of_the_day#2";
