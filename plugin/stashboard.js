@@ -1867,7 +1867,25 @@
    * Slots: a module's place in the grid                                 *
    * ------------------------------------------------------------------ */
 
-  function Slot({ entry, env, ctx, settings, grow, height, editor, onEmpty }) {
+  // The grid's rows are this many pixels; a box takes as many as it's high
+  // (plus the gap below it), so smaller boxes fit in beside a tall one.
+  const ROW_UNIT = 4;
+
+  function Slot({ entry, env, ctx, settings, span, editor, onEmpty }) {
+    const height = entry.height || null;
+    const ref = useRef(null);
+    useLayoutEffect(() => {
+      const el = ref.current;
+      if (!el) return undefined;
+      const place = () => {
+        const gap = parseFloat(window.getComputedStyle(el).getPropertyValue("--stashboard-gap")) || 16;
+        el.style.gridRowEnd = `span ${Math.max(1, Math.ceil((el.offsetHeight + gap) / ROW_UNIT))}`;
+      };
+      place();
+      const observer = new ResizeObserver(place);
+      observer.observe(el);
+      return () => observer.disconnect();
+    }, []);
     const [wide, setWide] = useState(false);
     const [empty, setEmptyState] = useState(false);
     const setEmpty = useCallback((value) => {
@@ -1880,12 +1898,13 @@
     const key = `${ctx.mix}|${ctx.refresh}|${entry.count}|${JSON.stringify(entry.filter || null)}`;
     const dragged = editor && editor.drag && editor.drag.id === entry.id && editor.drag.moved ? " is-dragged" : "";
     // A module that opened up to the whole width (a performer's scenes)
-    // isn't held to its line's height.
+    // isn't held to its height.
     const fixed = height && !(wide && !editor);
     const resizing = editor && editor.resizing && editor.resizing.ids.includes(entry.id) ? ` is-resizing-${editor.resizing.kind}` : "";
     return h("div", {
-      className: `stashboard-slot${empty ? " is-empty" : ""}${grow ? " is-grow" : ""}${fixed ? " is-fixed" : ""}${dragged}${resizing}`,
-      style: { "--span": wide && !editor ? 12 : entry.span, "--h": fixed ? `${height}px` : undefined },
+      ref,
+      className: `stashboard-slot${empty ? " is-empty" : ""}${fixed ? " is-fixed" : ""}${dragged}${resizing}`,
+      style: { "--span": wide && !editor ? 12 : span || entry.span, "--h": fixed ? `${height}px` : undefined },
       "data-slot": entry.id
     },
       editor ? h(EditBar, { entry, env, editor }) : null,
@@ -1982,6 +2001,7 @@
   }
 
   const SCROLL_EDGE = 70;
+  const SNAP = 14;
   const SCROLL_STEP = 18;
 
   // Calls `move` with every pointer position until the button is let go
@@ -2068,26 +2088,40 @@
         });
     };
 
-    // The bottom edge: the height of the whole line. `ids` are the line's
-    // boxes, `before` their heights to go back to on Escape.
-    const startHeight = (e, entry, ids, before) => {
+    // The bottom edge: the box's height. It snaps to the bottom edges of
+    // the boxes beside and above it, so a stack of small boxes can end
+    // exactly where a tall one does. `before`: the height to go back to on
+    // Escape.
+    const startHeight = (e, entry, before) => {
       if (e.button > 0) return;
       e.preventDefault();
-      const body = e.currentTarget.closest("[data-slot]").querySelector(".stashboard-slot-body");
+      const slot = e.currentTarget.closest("[data-slot]");
+      const grid = slot.closest("[data-grid]");
+      const body = slot.querySelector(".stashboard-slot-body");
       const from = body.getBoundingClientRect().height;
       const y = e.clientY;
-      const show = (height) => setResizing({ kind: "height", id: entry.id, ids, label: `↕ ${height} px` });
-      show(Core.heightOf(from));
+      const show = (height, guide) => {
+        const g = grid.getBoundingClientRect();
+        setResizing({ kind: "height", id: entry.id, ids: [entry.id], label: `↕ ${height} px${guide == null ? "" : " ⟂"}`, guide: guide == null ? null : { y: guide, x: g.left, width: g.width } });
+      };
+      show(Core.heightOf(from), null);
       cancel.current = trackPointer(
         (ev) => {
-          const height = Core.heightOf(from + ev.clientY - y);
-          show(height);
-          onHeight(ids, height);
+          const top = body.getBoundingClientRect().top;
+          const wanted = from + ev.clientY - y;
+          // Bottom edges of the boxes that start no lower than this one.
+          const edges = [...grid.querySelectorAll(":scope > [data-slot]")]
+            .filter((el) => el !== slot && el.getBoundingClientRect().top <= top + 1)
+            .map((el) => el.querySelector(".stashboard-slot-body").getBoundingClientRect().bottom);
+          const near = edges.filter((b) => Math.abs(top + wanted - b) <= SNAP).sort((p, q) => Math.abs(top + wanted - p) - Math.abs(top + wanted - q))[0];
+          const height = Core.heightOf(near == null ? wanted : near - top);
+          show(height, near == null || Math.abs(top + height - near) > 2 ? null : near);
+          onHeight(entry.id, height);
         },
         (done) => {
           cancel.current = null;
           setResizing(null);
-          if (!done) onHeight(ids, null, before);
+          if (!done) onHeight(entry.id, before);
         });
     };
 
@@ -2311,9 +2345,9 @@
     const dragging = useDragging({
       onDrop: (id, target) => change((layout) => Core.moveEntry(layout, id, target.tab, target.id, target.after)),
       onResize: (id, span) => change((layout) => (layout.some((e) => e.id === id && e.span !== span) ? Core.updateEntry(layout, id, { span }) : layout)),
-      onHeight: (ids, height, before) => change((layout) => (before
-        ? layout.map((e) => (before.has(e.id) ? Core.updateEntry([e], e.id, { height: before.get(e.id) })[0] : e))
-        : Core.setLineHeight(layout, ids, height)))
+      onHeight: (id, height) => change((layout) => (layout.some((e) => e.id === id && (e.height || null) !== height)
+        ? Core.updateEntry(layout, id, { height })
+        : layout))
     });
     // Where the boxes were at the last render, to slide them to their new
     // places when the order changes (a drag's preview, ←/→, a drop).
@@ -2436,7 +2470,6 @@
       setSaveError(null);
       setDraft(state.layout.map((e) => ({ ...e })));
     };
-    const heights = Core.lineHeights(editing ? entries : entries.filter((e) => !empties.has(e.id)));
     const measured = (id) => {
       const el = document.querySelector(`[data-slot="${id}"] > .stashboard-slot-body`);
       return el ? el.getBoundingClientRect().height : Core.MIN_HEIGHT;
@@ -2447,15 +2480,13 @@
         resizing: dragging.resizing,
         startDrag: dragging.startDrag,
         startResize: dragging.startResize,
-        startHeight: (e, entry) => {
-          const ids = Core.lineOf(entries, entry.id);
-          dragging.startHeight(e, entry, ids, new Map(draft.filter((x) => ids.includes(x.id)).map((x) => [x.id, x.height || null])));
-        },
-        heightOf: (id) => heights.get(id) || null,
-        autoHeight: (id) => change((l) => Core.setLineHeight(l, Core.lineOf(entries, id), null)),
+        startHeight: (e, entry) => dragging.startHeight(e, entry, entry.height || null),
+        heightOf: (id) => (draft.find((x) => x.id === id) || {}).height || null,
+        autoHeight: (id) => change((l) => Core.updateEntry(l, id, { height: null })),
         stepHeight: (id, dir) => {
-          const from = heights.get(id) || measured(id);
-          change((l) => Core.setLineHeight(l, Core.lineOf(entries, id), Math.round(from / 40 + dir) * 40));
+          const own = (draft.find((x) => x.id === id) || {}).height;
+          const from = own || measured(id);
+          change((l) => Core.updateEntry(l, id, { height: Math.round(from / 40 + dir) * 40 }));
         },
         update: (id, changes) => change((l) => Core.updateEntry(l, id, changes)),
         step: (id, dir) => change((l) => Core.stepEntry(l, id, dir, env)),
@@ -2472,9 +2503,9 @@
       setDraft(added.layout);
     };
 
-    const grow = editing ? new Set() : Core.growingIds(entries, empties);
+    const spans = editing ? new Map() : Core.shownSpans(entries, empties);
     const grid = (zone) => h("div", { className: "stashboard-grid", "data-grid": zone, "data-zone": zone === "library" ? "library" : undefined },
-      entries.map((entry) => h(Slot, { key: entry.id, entry, env, ctx, settings, grow: grow.has(entry.id), height: heights.get(entry.id) || null, editor, onEmpty })),
+      entries.map((entry) => h(Slot, { key: entry.id, entry, env, ctx, settings, span: spans.get(entry.id), editor, onEmpty })),
       editing && !entries.length ? h("p", { className: "stashboard-grid-hint" }, Core.t(lang, "edit.noBoxes")) : null);
     const dropTab = dragging.drag && dragging.drag.target && dragging.drag.target.onTab ? dragging.drag.target.tab : null;
     const tabButton = (name) => h(Link, {
@@ -2523,6 +2554,9 @@
           building ? h(ExpandNotice, { lang }) : null,
           grid("library")),
       editing ? h(Notices) : null,
+      dragging.resizing && dragging.resizing.guide
+        ? h("div", { className: "stashboard-snap-guide", style: { top: dragging.resizing.guide.y, left: dragging.resizing.guide.x, width: dragging.resizing.guide.width }, "aria-hidden": true })
+        : null,
       dragging.drag && dragging.drag.moved ? h("div", { className: "stashboard-drag-ghost", style: { left: dragging.drag.x, top: dragging.drag.y }, "aria-hidden": true }, dragging.drag.label) : null,
       catalog && editing ? h(Catalog, { layout: draft, env, onAdd: add, onClose: () => setCatalog(false) }) : null,
       configured

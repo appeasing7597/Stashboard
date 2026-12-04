@@ -1,5 +1,16 @@
 # Changelog
 
+## 4.1.1 — 2026-12-04
+
+### Changed
+
+- **Each box has its own height.** The bottom edge (or ↕ − / +) sets the height of that box only,
+  and smaller boxes fill the room beside a tall one — e.g. a big spotlight on the left with two
+  boxes stacked on the right. While dragging, the edge snaps to the bottom edges of the boxes
+  beside it (a dashed line shows where), so a stack ends exactly where its neighbour does.
+  Heights saved with 4.1 stay as they were.
+- While editing, a box's tools sit over its top, so boxes are as high as on the page.
+
 ## 4.1.0 — 2026-12-04
 
 ### Added

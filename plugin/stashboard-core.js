@@ -128,10 +128,11 @@
   const MIN_SPAN = 3;
   const MAX_SPAN = 12;
   const MAX_COUNT = 40;
-  // A line's height, when one is chosen (pixels, in steps of HEIGHT_STEP).
+  // A box's height, when one is chosen (pixels, in steps of HEIGHT_STEP:
+  // the grid's row unit, so boxes line up to the pixel).
   const MIN_HEIGHT = 160;
   const MAX_HEIGHT = 1400;
-  const HEIGHT_STEP = 10;
+  const HEIGHT_STEP = 4;
 
   // Each module's colour (a hue) and symbol, so they tell apart at a glance.
   const THEMES = {
@@ -536,28 +537,23 @@
     return Math.min(MAX_HEIGHT, Math.max(MIN_HEIGHT, Math.round(value / HEIGHT_STEP) * HEIGHT_STEP));
   }
 
-  // The height of every module in a line that has one: the line's tallest
-  // chosen height, so a line is always even. Returns a Map id → pixels.
-  function lineHeights(entries) {
-    const heights = new Map();
-    for (const line of packLines(entries)) {
-      const tallest = Math.max(0, ...line.map((e) => e.height || 0));
-      if (tallest) for (const e of line) heights.set(e.id, tallest);
+  // The widths the boxes of a tab are shown at: as chosen, except in lines
+  // with a box that has nothing to show (`empty`, a Set of ids), whose
+  // other boxes share its width. Returns a Map id → span.
+  function shownSpans(entries, empty) {
+    const grow = growingIds(entries, empty);
+    const spans = new Map(entries.map((e) => [e.id, e.span]));
+    for (const line of packLines(entries.filter((e) => !empty.has(e.id)))) {
+      if (!line.some((e) => grow.has(e.id))) continue;
+      const total = line.reduce((n, e) => n + e.span, 0);
+      const free = MAX_SPAN - total;
+      if (free <= 0) continue;
+      const extra = line.map((e) => Math.floor((free * e.span) / total));
+      let rest = free - extra.reduce((n, x) => n + x, 0);
+      for (let i = 0; rest > 0; i = (i + 1) % line.length, rest--) extra[i]++;
+      line.forEach((e, i) => spans.set(e.id, e.span + extra[i]));
     }
-    return heights;
-  }
-
-  // The ids sharing a line with `id`.
-  function lineOf(entries, id) {
-    const line = packLines(entries).find((l) => l.some((e) => e.id === id));
-    return line ? line.map((e) => e.id) : [id];
-  }
-
-  // Gives every module of the line `ids` the height `height` (null: back
-  // to as high as their content).
-  function setLineHeight(layout, ids, height) {
-    const h = heightOf(height);
-    return layout.map((e) => (ids.includes(e.id) ? makeEntry({ ...e, height: h }) : e));
+    return spans;
   }
 
   // How to lay out `n` 16:9 pictures in a box `width` wide (and, when it
@@ -1202,13 +1198,13 @@
       "source.teaser": "Banner",
       "source.library": "Your library",
       "edit.title": "Edit your page",
-      "edit.hint": "Drag boxes by their title bar (onto a tab to move them there); the page shows where they land. Drag a side edge to change the width, the bottom edge to set the height of the whole line (double-click: back to automatic). Saved in Stash, so it applies to every browser.",
+      "edit.hint": "Drag boxes by their title bar (onto a tab to move them there); the page shows where they land. Drag a side edge to change the width, the bottom edge to change the height (it snaps to the edges of the boxes beside it; double-click: back to automatic). Smaller boxes fill the room beside a tall one. Saved in Stash, so it applies to every browser.",
       "edit.add": "＋ Add box",
       "edit.drag": "Drag to move",
       "edit.resize": "Drag to change the width",
-      "edit.height": "Height of this line — drag the bottom edge, double-click for automatic",
-      "edit.lower": "Lower line",
-      "edit.higher": "Higher line",
+      "edit.height": "Height — drag the bottom edge, double-click for automatic",
+      "edit.lower": "Lower",
+      "edit.higher": "Higher",
       "edit.auto": "auto",
       "edit.earlier": "Move earlier",
       "edit.later": "Move later",
@@ -1431,13 +1427,13 @@
       "source.teaser": "Banner",
       "source.library": "Deine Bibliothek",
       "edit.title": "Seite bearbeiten",
-      "edit.hint": "Boxen an der Leiste ziehen (auf einen Tab, um sie dorthin zu verschieben); die Seite zeigt dabei, wo sie landen. Ein Seitenrand ändert die Breite, der untere Rand die Höhe der ganzen Zeile (Doppelklick: wieder automatisch). Wird in Stash gespeichert und gilt in jedem Browser.",
+      "edit.hint": "Boxen an der Leiste ziehen (auf einen Tab, um sie dorthin zu verschieben); die Seite zeigt dabei, wo sie landen. Ein Seitenrand ändert die Breite, der untere Rand die Höhe (rastet an den Kanten der Nachbarboxen ein; Doppelklick: wieder automatisch). Kleinere Boxen füllen den Platz neben einer hohen. Wird in Stash gespeichert und gilt in jedem Browser.",
       "edit.add": "＋ Box hinzufügen",
       "edit.drag": "Zum Verschieben ziehen",
       "edit.resize": "Ziehen, um die Breite zu ändern",
-      "edit.height": "Höhe dieser Zeile – unteren Rand ziehen, Doppelklick für automatisch",
-      "edit.lower": "Zeile niedriger",
-      "edit.higher": "Zeile höher",
+      "edit.height": "Höhe – unteren Rand ziehen, Doppelklick für automatisch",
+      "edit.lower": "Niedriger",
+      "edit.higher": "Höher",
       "edit.auto": "auto",
       "edit.earlier": "Nach vorne",
       "edit.later": "Nach hinten",
@@ -1796,7 +1792,7 @@
     STRINGS, langOf, t, rowTitle, rowDescription, formatDuration, sceneTitle, sceneProgress, minutesLeft, daysAgo, whenText, stars,
     MORE_ROWS, baseId, countRange, minSpan, filterKinds, filterBox, cleanFilter, stashIdFor, narrowQuery,
     slateFilterArgs, expandFilterArgs, filterNames, packLines, fitLines, growingIds, tabEntries, moveEntry, stepEntry,
-    updateEntry, canAdd, addEntry, removeEntry, spanAt, entryTitle, heightOf, lineHeights, lineOf, setLineHeight, fitGrid, MIN_HEIGHT, MAX_HEIGHT,
+    updateEntry, canAdd, addEntry, removeEntry, spanAt, entryTitle, heightOf, shownSpans, fitGrid, MIN_HEIGHT, MAX_HEIGHT,
     BUBBLES_MAX, unwatchedCountsQuery, bubbleOrder
   };
 

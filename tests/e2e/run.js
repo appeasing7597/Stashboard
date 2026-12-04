@@ -659,28 +659,37 @@ async function main() {
     await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => null))));
     check("…and Escape puts it back", JSON.stringify(await slots()) === JSON.stringify(beforeDrag), await slots());
 
-    // The bottom edge sets the height of the whole line.
-    // A line with more than one box in it.
+    // The bottom edge sets a box's own height, and snaps to its neighbours' bottom edges.
     const lineIds = await page.evaluate(() => {
       const top = (el) => Math.round(el.getBoundingClientRect().top);
       const all = [...document.querySelectorAll("[data-grid] > [data-slot]")];
       const lines = all.map((el) => all.filter((o) => top(o) === top(el)).map((o) => o.getAttribute("data-slot")));
       return lines.find((l) => l.length > 1) || [];
     });
-    const lead = lineIds[0];
-    const foot = await slot(lead).locator(".stashboard-resize.is-bottom").boundingBox();
-    const bodyBefore = await slot(lead).locator(".stashboard-slot-body").evaluate((el) => el.getBoundingClientRect().height);
-    await page.mouse.move(foot.x + foot.width / 2, foot.y + foot.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(foot.x + foot.width / 2, foot.y + foot.height / 2 + 120, { steps: 10 });
-    const label = await page.locator(".stashboard-resize-label").innerText().catch(() => "");
-    await page.mouse.up();
-    const lineHeights = await page.evaluate((ids) => ids.map((id) =>
-      Math.round(document.querySelector(`[data-slot="${id}"] > .stashboard-slot-body`).getBoundingClientRect().height)), lineIds);
-    check("dragging the bottom edge sets the height of the whole line", lineIds.length > 1 && /↕ \d+ px/.test(label) &&
-      lineHeights.every((x) => x === lineHeights[0]) && Math.abs(lineHeights[0] - (bodyBefore + 120)) <= 10, { lineIds, label, lineHeights, bodyBefore });
-    await slot(lead).locator(".stashboard-resize.is-bottom").dblclick();
-    check("…double-click: back to automatic", /auto/.test(await slot(lead).locator(".stashboard-edit-stepper.is-height").innerText()));
+    const [lead, other] = lineIds;
+    const bodyOf = (id) => slot(id).locator(".stashboard-slot-body").evaluate((el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, height: r.height }; });
+    const pull = async (id, toY) => {
+      const foot = await slot(id).locator(".stashboard-resize.is-bottom").boundingBox();
+      await page.mouse.move(foot.x + foot.width / 2, foot.y + foot.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(foot.x + foot.width / 2, toY, { steps: 10 });
+      const label = await page.locator(".stashboard-resize-label").innerText().catch(() => "");
+      await page.mouse.up();
+      return label;
+    };
+    const leadBefore = await bodyOf(lead);
+    const otherBefore = await bodyOf(other);
+    const label = await pull(lead, leadBefore.bottom + 120);
+    const leadAfter = await bodyOf(lead);
+    check("dragging the bottom edge changes that box's height only", lineIds.length > 1 && /↕ \d+ px/.test(label) &&
+      Math.abs(leadAfter.height - (leadBefore.height + 120)) <= 4 && Math.abs((await bodyOf(other)).height - otherBefore.height) <= 1,
+    { lineIds, label, leadBefore, leadAfter });
+    const snapped = await pull(other, leadAfter.bottom - 9);
+    check("…and snaps to the bottom edge of the box beside it", /⟂/.test(snapped) && Math.abs((await bodyOf(other)).bottom - leadAfter.bottom) <= 1,
+      { snapped, other: await bodyOf(other), lead: leadAfter });
+    for (const id of [lead, other]) await slot(id).locator(".stashboard-resize.is-bottom").dblclick();
+    check("…double-click: back to automatic", /auto/.test(await slot(lead).locator(".stashboard-edit-stepper.is-height").innerText()) &&
+      /auto/.test(await slot(other).locator(".stashboard-edit-stepper.is-height").innerText()));
 
     await bar("local:studio_spotlight", "span-up");
     await bar("local:continue", "count-down");

@@ -612,24 +612,22 @@ test("fitGrid: even rows in a free height, everything inside a fixed one", () =>
   assert.equal(c.fitGrid({ n: 0, width: 500 }), null);
 });
 
-test("line heights: a line is as high as its highest chosen height, saved with the layout", () => {
+test("heights and shown widths: each box its own height; a line with an empty box shares its width", () => {
   const layout = [
     { id: "spotlight", on: true, tab: "library", span: 8, count: 5 },
     { id: "local:continue", on: true, tab: "library", span: 4, count: 4 },
     { id: "bubbles", on: true, tab: "library", span: 12, count: 16 }
   ];
-  assert.deepEqual(c.lineOf(layout, "local:continue"), ["spotlight", "local:continue"]);
-  const set = c.setLineHeight(layout, c.lineOf(layout, "spotlight"), 433);
-  assert.equal(set[0].height, 430);
-  assert.equal(set[1].height, 430);
-  assert.equal(set[2].height, undefined);
-  const heights = c.lineHeights([{ ...set[0], height: 300 }, set[1], set[2]]);
-  assert.equal(heights.get("spotlight"), 430);
-  assert.equal(heights.get("local:continue"), 430);
-  assert.equal(heights.has("bubbles"), false);
+  const set = c.updateEntry(layout, "local:continue", { height: 433 });
+  assert.equal(set[1].height, 432);
+  assert.equal(set[0].height, undefined);
   assert.equal(c.heightOf(20), c.MIN_HEIGHT);
   assert.equal(c.heightOf(99999), c.MAX_HEIGHT);
   assert.equal(c.heightOf(null), null);
-  assert.deepEqual(c.readSettings({ modules: c.serializeLayout(set) }).layout.slice(0, 3).map((e) => e.height), [430, 430, undefined]);
-  assert.equal(c.setLineHeight(set, ["spotlight", "local:continue"], null)[0].height, undefined);
+  assert.deepEqual(c.readSettings({ modules: c.serializeLayout(set) }).layout.slice(0, 3).map((e) => e.height), [undefined, 432, undefined]);
+  assert.equal(c.updateEntry(set, "local:continue", { height: null })[1].height, undefined);
+  const spans = c.shownSpans(layout, new Set(["local:continue"]));
+  assert.equal(spans.get("spotlight"), 12);
+  assert.equal(spans.get("bubbles"), 12);
+  assert.equal(c.shownSpans(layout, new Set()).get("spotlight"), 8);
 });
