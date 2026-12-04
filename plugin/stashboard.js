@@ -355,7 +355,8 @@
 }`;
 
   // A performer's scenes you haven't watched, newest first.
-  const PANEL_SCENES = 12;
+  // A performer opened in Your performers: their newest unwatched scenes.
+  const PANEL_SCENES = 3;
 
   function loadUnwatchedOf(performerId) {
     return findScenes({
@@ -1247,7 +1248,8 @@
         ? h(RowMessage, { text: errorText(state.error, lang, null) })
         : state.status !== "done"
           ? h(Skeleton)
-          : h(FitGrid, { className: "stashboard-tile stashboard-panel-scenes" }, scenes.map((scene) => h(MiniScene, { key: scene.id, scene }))));
+          // Always three places, so one or two scenes are as big as three.
+          : h("div", { className: "stashboard-panel-scenes" }, scenes.map((scene) => h(MiniScene, { key: scene.id, scene }))));
   }
 
   // Curator's For you, as a top five: number one big, the next four beside

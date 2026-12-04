@@ -370,7 +370,7 @@ async function main() {
       below: Math.round(document.querySelector('[data-row="curator:for_you"]').getBoundingClientRect().top + window.scrollY)
     }));
     check("clicking her opens her unwatched scenes below the faces and pushes the page down",
-      panel.url === "/" && panel.scenes === Math.min(12, janeUnwatched) && panel.head === `Jane Doe: ${janeUnwatched} unwatched` && panel.below > libraryTop + 100, { panel, libraryTop });
+      panel.url === "/" && panel.scenes === Math.min(3, janeUnwatched) && panel.head === `Jane Doe: ${janeUnwatched} unwatched` && panel.below > libraryTop + 100, { panel, libraryTop });
     await page.click(".stashboard-panel-close");
     check("…and ✕ closes them again", await page.locator(".stashboard-performer-panel").count() === 0);
 

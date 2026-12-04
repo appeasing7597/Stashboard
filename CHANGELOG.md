@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.1.2 — 2026-12-04
+
+### Changed
+
+- **Your performers:** bigger portraits in their own 2:3, shown whole instead of cropped to a
+  circle, and centred. An opened performer shows their three newest unwatched scenes, always at
+  the size of three.
+
 ## 4.1.1 — 2026-12-04
 
 ### Changed
