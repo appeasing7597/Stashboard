@@ -1,6 +1,9 @@
 <div align="center">
 
-# Stashboard
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/logo/logo-on-dark.svg">
+  <img alt="Stashboard" src="docs/logo/logo-on-light.svg" height="96">
+</picture>
 
 **A front page for Stash that gives you something to watch.**
 
