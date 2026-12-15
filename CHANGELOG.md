@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.2.0 — 2026-12-15
+
+### Changed
+
+- **Stash Curator 0.69.0 inside** (was 0.58): the whole Curator, taken over from the original.
+  Better recommendations (a scene's score is the mean of the performers you like, not the best
+  one), performer, studio and tag matchups with a ladder, the taste and performer maps, Tag kinds,
+  Viewing history, a Whisparr overview and more on Curator's own page.
+- New settings: Curator's voice, Sync ladder to Stash ratings, Minimum recommended resolution,
+  Scene hooks (a local model, off by default) and the Whisparr rolling search.
+- Incognito keeps plays on every device but doesn't count them; count them later in Viewing history.
+
 ## 4.1.2 — 2026-12-04
 
 ### Changed
