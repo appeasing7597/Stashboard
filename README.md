@@ -49,8 +49,8 @@ is about. Hover a
 picture for a moment and it pops out a little bigger and plays its preview (the spotlight too).
 Your own front page rows stay below the dashboard unless you switch them off.
 
-Stashboard has two tabs. **🏠 Home** is what's **in your library**; at its end a window leads to
-**🧭 Discover**, a page of its own for everything that isn't in your library (yet), with a
+Stashboard has two tabs. **Home** is what's **in your library**; at its end a window leads to
+**Discover**, a page of its own for everything that isn't in your library (yet), with a
 **StashDB** label on each scene you don't have. Discover has its own address
 (`/?stashboard=discover`), so Back and bookmarks work.
 
@@ -75,7 +75,7 @@ Stashboard has two tabs. **🏠 Home** is what's **in your library**; at its end
 | **Trending on StashDB** | StashDB | The top five there right now, as a chart. In Discover. |
 | **New from your StashDB favourites** | StashDB | Released scenes of the performers and studios you favourited on StashDB. In Discover. |
 
-**🎲** in a Discover module shows others, and **🎲 Shuffle Discover** in the toolbar has every
+**🎲** in a Discover module shows others, and **Shuffle Discover** in the toolbar has every
 module draw something else. Curator's Find needs its StashDB catalogue; while that's still being
 built, Discover says so and offers **Build it now** (Curator's task *Refresh Expand cache*).
 

@@ -1,5 +1,30 @@
 # Changelog
 
+## 4.3.0 — 2026-12-15
+
+### Changed
+
+- **A calmer, more consistent look.** Modules are neutral panels with a thin border; their colour
+  stays in the symbol beside the title instead of washing over the whole box. Titles read in
+  sentence case, a little larger. Discover is a page without a frame around it; the window into
+  it and the notices are quiet panels instead of loud colour.
+- One set of design tokens for colours, radii, type sizes, shadows and timings, used everywhere.
+- The toolbar and tabs have line icons instead of emoji; on phones the actions are icons on the
+  logo's line and the tabs take the full width below.
+- Curator's top 5 on a phone: number one across, the other four two by two (was one long column).
+- Inputs, the performer search, tooltips and menus match the rest of the dashboard.
+- A shimmering placeholder while the dashboard starts.
+- ▶ and ↗ show as plain symbols instead of coloured emoji tiles.
+
+### Accessibility
+
+- A visible focus ring on everything you can reach with the keyboard.
+- Pictures that link to a scene are named after it for screen readers; the tabs are a named
+  navigation.
+- Bigger round buttons (✓ ✕ 📌) on touch screens; scene titles in Top 5 and Tag of the day show
+  without hovering there.
+- Reduced motion turns off zooms, slides and the shimmer.
+
 ## 4.2.2 — 2026-12-15
 
 ### Changed

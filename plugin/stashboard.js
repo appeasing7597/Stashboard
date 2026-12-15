@@ -31,6 +31,25 @@
 
   const LOG = "[Stashboard]";
 
+  // The few line icons of the dashboard's own controls (24px grid, drawn
+  // with the text colour), so they look the same on every system instead of
+  // whatever emoji font it has.
+  const ICONS = {
+    home: "M3 10.5 12 3l9 7.5M5 9v11h5v-6h4v6h5V9",
+    compass: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM15.5 8.5l-2 5-5 2 2-5z",
+    shuffle: "M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5",
+    refresh: "M21 12a9 9 0 0 1-15.5 6.2L3 16M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5M3 21v-5h5",
+    sliders: "M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6",
+    arrow: "M5 12h14M13 6l6 6-6 6"
+  };
+
+  function Icon({ name }) {
+    return h("svg", {
+      className: "stashboard-icon", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor",
+      strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true, focusable: "false"
+    }, h("path", { d: ICONS[name] }));
+  }
+
   /* ------------------------------------------------------------------ *
    * Talking to Stash, stash-boxes and Curator                          *
    * ------------------------------------------------------------------ */
@@ -897,6 +916,7 @@
     return h(Link, {
       to: `/scenes/${scene.id}${autoplay ? "?autoplay=true" : ""}`,
       className: `stashboard-thumb ${className || ""}${pop ? " is-popped" : ""}`,
+      "aria-label": Core.sceneTitle(scene),
       style: pop ? { transformOrigin: `${pop} center` } : null,
       onMouseEnter: (e) => { setHover(true); enter(e); },
       onMouseLeave: () => { setHover(false); leave(); }
@@ -1045,8 +1065,8 @@
     ];
     return h("div", { className: `stashboard-ext-card${owned ? " is-owned" : ""}` },
       owned
-        ? h(Link, { to: `/scenes/${card.localId}`, className: "stashboard-ext-thumb" }, thumb)
-        : h("a", { ...external, className: "stashboard-ext-thumb" }, thumb),
+        ? h(Link, { to: `/scenes/${card.localId}`, className: "stashboard-ext-thumb", "aria-label": card.title || undefined }, thumb)
+        : h("a", { ...external, className: "stashboard-ext-thumb", "aria-label": card.title || undefined }, thumb),
       h("div", { className: "stashboard-ext-body" },
         owned ? h(Link, { to: `/scenes/${card.localId}`, className: "stashboard-badge stashboard-badge-owned" }, Core.t(lang, "badge.owned")) : null,
         h("a", { ...external, className: "stashboard-ext-title", title: card.title }, card.title || "—"),
@@ -1069,8 +1089,8 @@
     return h("div", { className: `stashboard-ext-card stashboard-chart-item${owned ? " is-owned" : ""}` },
       h("span", { className: "stashboard-chart-rank" }, rank),
       owned
-        ? h(Link, { to: `/scenes/${card.localId}`, className: "stashboard-ext-thumb" }, thumb)
-        : h("a", { ...external, className: "stashboard-ext-thumb" }, thumb),
+        ? h(Link, { to: `/scenes/${card.localId}`, className: "stashboard-ext-thumb", "aria-label": card.title || undefined }, thumb)
+        : h("a", { ...external, className: "stashboard-ext-thumb", "aria-label": card.title || undefined }, thumb),
       h("div", { className: "stashboard-ext-body" },
         h("a", { ...external, className: "stashboard-ext-title", title: card.title }, card.title || "—"),
         owned
@@ -1147,7 +1167,7 @@
         meta ? h("div", { className: "stashboard-spotlight-meta" }, meta) : null,
         scene.details ? h("p", { className: "stashboard-spotlight-details" }, scene.details) : null,
         h("div", { className: "stashboard-spotlight-actions" },
-          h(Link, { to: `/scenes/${scene.id}?autoplay=true`, className: "btn btn-primary" }, `▶ ${Core.t(lang, "action.play")}`),
+          h(Link, { to: `/scenes/${scene.id}?autoplay=true`, className: "btn btn-primary" }, `▶\uFE0E ${Core.t(lang, "action.play")}`),
           h(Link, { to: `/scenes/${scene.id}`, className: "btn btn-secondary" }, Core.t(lang, "action.details")),
           scenes.length > 1
             ? h(Button, { variant: "secondary", className: "stashboard-spotlight-next", onClick: () => setIndex(index + 1) }, Core.t(lang, "action.nextPick"))
@@ -1262,7 +1282,7 @@
     const scenes = (state.data && state.data.scenes) || [];
     if (state.status === "done" && !scenes.length) return h(Empty, { id, innerRef: ref });
     return h(Module, { id, innerRef: ref, title: titleOf(slot, env, null) },
-      moduleBody(state, lang, null, () => h(FitGrid, { as: "ol", className: `stashboard-top is-${scenes.length}`, feature: true, min: 170 },
+      moduleBody(state, lang, null, () => h(FitGrid, { as: "ol", className: `stashboard-top is-${scenes.length}`, feature: true, min: 140 },
         scenes.map((scene, i) => h("li", { key: scene.id, className: `stashboard-scene stashboard-rank is-rank-${i + 1}`, "data-scene": scene.id },
           h(SceneThumb, { scene, className: "stashboard-rank-thumb" },
             i === 0 ? h("span", { className: "stashboard-rank-crown", "aria-hidden": true }, "👑") : null,
@@ -1402,7 +1422,7 @@
     if (state.status === "done" && !cards.length) return h(Empty, { id, innerRef: ref });
     const site = { href: box.site, target: "_blank", rel: "noopener noreferrer", className: "stashboard-view-all" };
     const chart = row.kind === "trending";
-    return h(Module, { id, innerRef: ref, title: titleOf(slot, env, null), extra: h("a", site, `↗ ${box.name}`) },
+    return h(Module, { id, innerRef: ref, title: titleOf(slot, env, null), extra: h("a", site, `↗\uFE0E ${box.name}`) },
       moduleBody(state, lang, box, () => h(React.Fragment, null,
         chart
           ? h("div", { className: "stashboard-chart" }, cards.map((card, i) => h(ChartItem, { key: card.id, card, rank: i + 1, box, lang, stasharr })))
@@ -1575,7 +1595,7 @@
             card.why.length ? h("ul", { className: "stashboard-pick-why" }, card.why.slice(0, 3).map((w, i) => h("li", { key: i }, w))) : null,
             card.tags.length ? h("div", { className: "stashboard-chips" }, card.tags.map((name) => h("span", { key: name, className: "stashboard-chip" }, name))) : null,
             h("div", { className: "stashboard-pick-actions" },
-              h("a", { ...external, className: "btn btn-primary btn-sm" }, `↗ ${box.name}`),
+              h("a", { ...external, className: "btn btn-primary btn-sm" }, `↗\uFE0E ${box.name}`),
               download ? h("a", { href: download, ...EXTERNAL, className: "btn btn-secondary btn-sm stashboard-download", title: Core.t(lang, "action.download.title") }, `⬇ ${Core.t(lang, "action.download")}`) : null,
               acts.actions(card))));
       }));
@@ -1645,7 +1665,7 @@
       const d = card.date ? new Date(`${card.date}T00:00:00`) : null;
       return d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString(lang, { day: "numeric", month: "short" }) : "–";
     };
-    return h(Module, { id, innerRef: ref, title: titleOf(slot, env, null), extra: h("a", { href: `${box.site}/scenes`, ...EXTERNAL, className: "stashboard-view-all" }, `↗ ${box.name}`) },
+    return h(Module, { id, innerRef: ref, title: titleOf(slot, env, null), extra: h("a", { href: `${box.site}/scenes`, ...EXTERNAL, className: "stashboard-view-all" }, `↗\uFE0E ${box.name}`) },
       moduleBody(state, lang, box, () => h(React.Fragment, null,
         h("div", { className: "stashboard-chart stashboard-fresh" },
           all.slice(0, more.shown).map((card) => h(ChartItem, { key: card.id, card, rank: when(card), box, lang, stasharr, actions: acts.actions(card) }))),
@@ -2321,7 +2341,7 @@
       h("span", { className: "stashboard-teaser-text" },
         h("span", { className: "stashboard-teaser-title" }, entry.title || Core.t(lang, "zone.discover")),
         h("span", { className: "stashboard-teaser-sub" }, Core.t(lang, "discover.teaser")),
-        h("span", { className: "btn btn-primary btn-sm" }, Core.t(lang, "discover.teaser.open"))));
+        h("span", { className: "stashboard-teaser-cta" }, Core.t(lang, "discover.teaser.open"), h(Icon, { name: "arrow" }))));
   }
 
   function Dashboard({ onSettings, tab }) {
@@ -2417,7 +2437,7 @@
     });
 
     if (failed) return null;
-    if (!state) return h("div", { className: "stashboard stashboard-loading" });
+    if (!state) return h("div", { className: "stashboard stashboard-loading", "aria-busy": true });
 
     const { env, settings } = state;
     const lang = env.lang;
@@ -2518,7 +2538,12 @@
       "data-tab": name,
       draggable: false,
       "aria-current": shownTab === name ? "page" : undefined
-    }, Core.t(lang, `tab.${name}`));
+    }, h(Icon, { name: name === "home" ? "home" : "compass" }), Core.t(lang, `tab.${name}`));
+    // The toolbar's buttons: an icon and a label (only the icon on phones,
+    // the label then stays for screen readers and as the tooltip).
+    const toolButton = ({ icon, label, title, className, onClick }) => h(Button, {
+      variant: "secondary", size: "sm", onClick, title: title || label, className: `stashboard-tool ${className}`
+    }, h(Icon, { name: icon }), h("span", { className: "stashboard-tool-label" }, label));
     const discovering = shownTab === "discover";
     const building = usesExpand && expand.data === "building";
 
@@ -2531,7 +2556,7 @@
       h("div", { className: "stashboard-toolbar" },
         h("span", { className: "stashboard-brand", role: "img", "aria-label": "Stashboard" },
           h("span", { className: "stashboard-logo", dangerouslySetInnerHTML: { __html: STASHBOARD_LOGO } })),
-        hasDiscover ? h("nav", { className: "stashboard-tabs" }, tabButton("home"), tabButton("discover")) : null,
+        hasDiscover ? h("nav", { className: "stashboard-tabs", "aria-label": TAB_TITLE }, tabButton("home"), tabButton("discover")) : null,
         editing
           ? h("span", { className: "stashboard-toolbar-actions" },
             h(Button, { variant: "success", size: "sm", onClick: () => setCatalog(true), className: "stashboard-add" }, Core.t(lang, "edit.add")),
@@ -2539,10 +2564,11 @@
             h(Button, { variant: "secondary", size: "sm", onClick: () => setDraft(null), className: "stashboard-cancel" }, Core.t(lang, "action.cancel")),
             h(Button, { variant: "primary", size: "sm", disabled: saving, onClick: save, className: "stashboard-save" }, Core.t(lang, "action.save")))
           : h("span", { className: "stashboard-toolbar-actions" },
-            h(Button, { variant: "secondary", size: "sm", onClick: newMix, className: "stashboard-mix", title: discovering ? Core.t(lang, "discover.shuffle.title") : undefined },
-              discovering ? Core.t(lang, "discover.shuffle") : `🔀 ${Core.t(lang, "action.mix")}`),
-            h(Button, { variant: "secondary", size: "sm", onClick: refreshAll, className: "stashboard-refresh" }, `⟳ ${Core.t(lang, "action.refresh")}`),
-            h(Button, { variant: "secondary", size: "sm", onClick: startEditing, className: "stashboard-customise-open" }, `⚙ ${Core.t(lang, "action.customise")}`))),
+            toolButton({ icon: "shuffle", className: "stashboard-mix", onClick: newMix,
+              label: Core.t(lang, discovering ? "discover.shuffle" : "action.mix"),
+              title: discovering ? Core.t(lang, "discover.shuffle.title") : Core.t(lang, "action.mix") }),
+            toolButton({ icon: "refresh", className: "stashboard-refresh", onClick: refreshAll, label: Core.t(lang, "action.refresh") }),
+            toolButton({ icon: "sliders", className: "stashboard-customise-open", onClick: startEditing, label: Core.t(lang, "action.customise") }))),
       editing
         ? h("div", { className: "stashboard-edit-intro" },
           h("p", null, h("strong", null, Core.t(lang, "edit.title")), " — ", Core.t(lang, "edit.hint")),

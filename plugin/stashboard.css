@@ -1,56 +1,192 @@
-/* Stashboard. Colours lean on translucency so Stash themes still show through. */
+/* Stashboard. Surfaces are translucent so Stash themes still show through;
+   everything else comes from the tokens below, so the dashboard reads as one
+   product: one accent, one amber for what's not in the library, one set of
+   radii, type sizes, shadows and timings. */
+
+.stashboard {
+  /* Surfaces and lines */
+  --sb-surface: rgba(255, 255, 255, 0.045);
+  --sb-surface-2: rgba(255, 255, 255, 0.08);
+  --sb-surface-3: rgba(255, 255, 255, 0.13);
+  --sb-sunken: rgba(0, 0, 0, 0.28);
+  --sb-media: rgba(0, 0, 0, 0.35);
+  --sb-border: rgba(255, 255, 255, 0.07);
+  --sb-border-strong: rgba(255, 255, 255, 0.14);
+  --sb-popover: #1a2229;
+  --sb-ring-bg: #202b33;
+  /* Text */
+  --sb-text: rgba(255, 255, 255, 0.94);
+  --sb-text-2: rgba(255, 255, 255, 0.68);
+  --sb-text-3: rgba(255, 255, 255, 0.55);
+  /* Colour: one accent, amber for StashDB, and states */
+  --sb-accent: #2f8fd8;
+  --sb-accent-text: #5aaef0;
+  --sb-accent-soft: rgba(47, 143, 216, 0.16);
+  --sb-amber: #e0a526;
+  --sb-amber-soft: rgba(224, 165, 38, 0.14);
+  --sb-success: #2fa86a;
+  --sb-danger: #d64545;
+  --sb-focus: #7cc0ff;
+  /* Shape */
+  --sb-r-lg: 14px;
+  --sb-r-md: 10px;
+  --sb-r-sm: 6px;
+  --sb-r-xs: 4px;
+  --sb-r-pill: 999px;
+  --sb-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --sb-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.4);
+  --sb-shadow-lg: 0 18px 44px rgba(0, 0, 0, 0.55);
+  /* Type */
+  --sb-fs-2xs: 0.6875rem;
+  --sb-fs-xs: 0.75rem;
+  --sb-fs-sm: 0.8125rem;
+  --sb-fs-md: 0.875rem;
+  --sb-fs-lg: 1rem;
+  /* Motion */
+  --sb-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --sb-fast: 120ms;
+  --sb-mid: 200ms;
+  --sb-slow: 320ms;
+  /* Layout; the old names stay for anything that still uses them */
+  --stashboard-gap: 16px;
+  --stashboard-panel: var(--sb-surface);
+  --stashboard-panel-2: var(--sb-surface-2);
+  --stashboard-muted: var(--sb-text-2);
+  --stashboard-accent: var(--sb-accent);
+  --stashboard-discover: var(--sb-amber);
+  --stashboard-radius: var(--sb-r-lg);
+}
 
 .stashboard-front .stashboard {
   margin-bottom: 2rem;
 }
 
+/* Before the dashboard knows its layout: the shape of a page, shimmering. */
 .stashboard-loading {
   min-height: 40vh;
 }
+.stashboard-loading::before,
+.stashboard-loading::after {
+  content: "";
+  display: block;
+  border-radius: var(--sb-r-lg);
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.035));
+  background-size: 200% 100%;
+  animation: stashboard-shimmer 1.4s ease-in-out infinite;
+}
+.stashboard-loading::before {
+  height: 40px;
+  margin: 4px 0 20px;
+}
+.stashboard-loading::after {
+  height: min(380px, 50vh);
+}
 
-/* Toolbar */
+/* One focus ring for everything you can reach with the keyboard. */
+.stashboard :is(a, button, input, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--sb-focus);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+.stashboard :is(a, button):focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* Toolbar: the logo, the tabs in the middle, the actions on the right. On
+   narrow screens the actions keep to the logo's line (icons only) and the
+   tabs take the full width below. */
 .stashboard-toolbar {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-areas: "brand tabs actions";
   align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin: 0 0 1rem;
+  gap: 12px;
+  margin: 4px 0 20px;
 }
 .stashboard-brand {
+  grid-area: brand;
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
-  font-weight: 700;
-  font-size: 1.1rem;
-  letter-spacing: 0.02em;
-  opacity: 0.85;
+  min-width: 0;
+  color: var(--sb-text);
 }
 .stashboard-logo {
   display: inline-flex;
 }
 .stashboard-logo svg {
-  height: 2.3rem;
+  height: 2.25rem;
   width: auto;
+  max-width: 100%;
+}
+.stashboard-tabs {
+  grid-area: tabs;
 }
 .stashboard-toolbar-actions {
+  grid-area: actions;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.stashboard-toolbar-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 12px;
+  font-size: var(--sb-fs-sm);
+  font-weight: 500;
+  border-radius: var(--sb-r-sm);
+  transition: background-color var(--sb-fast) ease, border-color var(--sb-fast) ease, color var(--sb-fast) ease;
+}
+.stashboard-toolbar-actions .stashboard-tool {
+  color: var(--sb-text);
+  border: 1px solid var(--sb-border);
+  background: var(--sb-surface-2);
+}
+.stashboard-toolbar-actions .stashboard-tool:hover,
+.stashboard-toolbar-actions .stashboard-tool:active {
+  color: #fff;
+  border-color: var(--sb-border-strong);
+  background: var(--sb-surface-3);
+}
+.stashboard-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+@media (max-width: 700px) {
+  .stashboard-toolbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "brand actions" "tabs tabs";
+    row-gap: 12px;
+  }
+  .stashboard-logo svg {
+    height: 1.9rem;
+  }
+  .stashboard-tabs {
+    display: flex;
+  }
+  .stashboard-tabs .stashboard-tab {
+    flex: 1;
+    justify-content: center;
+  }
+  .stashboard-toolbar-actions .stashboard-tool {
+    width: 40px;
+    min-height: 40px;
+    padding: 0;
+    justify-content: center;
+  }
+  .stashboard-tool-label {
+    position: absolute !important;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
 }
 
-
-/* The grid: modules sit side by side, as wide as their --span (twelfths),
-   and the ones in a line grow to fill it when a neighbour stays empty. */
-.stashboard {
-  --stashboard-gap: 16px;
-  --stashboard-panel: rgba(255, 255, 255, 0.055);
-  --stashboard-panel-2: rgba(255, 255, 255, 0.1);
-  --stashboard-muted: rgba(255, 255, 255, 0.62);
-  --stashboard-accent: #2f8fd8;
-  --stashboard-discover: #e0a526;
-  --stashboard-radius: 12px;
-}
 /* Twelve columns and rows of 4px: a box spans its width in columns and its
    height (plus the gap below it) in rows, which the script sets. So boxes
    keep their own heights and smaller ones fill the room beside a tall one. */
@@ -143,9 +279,10 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  padding: 14px;
-  border-radius: var(--stashboard-radius);
-  background: var(--stashboard-panel);
+  padding: 16px;
+  border: 1px solid var(--sb-border);
+  border-radius: var(--sb-r-lg);
+  background: var(--sb-surface);
 }
 .stashboard-row-empty {
   display: none;
@@ -160,18 +297,19 @@
 }
 .stashboard-module-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
-  margin-bottom: 10px;
+  gap: 4px 12px;
+  min-height: 28px;
+  margin-bottom: 12px;
 }
 .stashboard-module h2 {
   margin: 0;
-  font-size: 0.8rem;
+  font-size: 0.9375rem;
   font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--stashboard-muted);
+  line-height: 1.3;
+  letter-spacing: -0.005em;
+  color: var(--sb-text);
 }
 /* What a module is about, shown while its heading is hovered or focused */
 .stashboard-about {
@@ -179,74 +317,77 @@
 }
 .stashboard-about h2 {
   cursor: help;
+  border-radius: var(--sb-r-xs);
 }
 .stashboard-about-tip {
   position: absolute;
-  top: calc(100% + 6px);
+  top: calc(100% + 8px);
   left: 0;
   z-index: 30;
   width: max-content;
   max-width: min(320px, 80vw);
-  padding: 8px 10px;
-  font-size: 0.85rem;
-  line-height: 1.4;
-  color: #f5f8fa;
-  background: #1c262e;
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: 6px;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+  padding: 8px 12px;
+  font-size: var(--sb-fs-sm);
+  font-weight: 400;
+  line-height: 1.45;
+  color: var(--sb-text);
+  background: var(--sb-popover);
+  border: 1px solid var(--sb-border-strong);
+  border-radius: var(--sb-r-md);
+  box-shadow: var(--sb-shadow-md);
   pointer-events: none;
   visibility: hidden;
   opacity: 0;
-  transition: opacity 0.15s ease, visibility 0.15s ease;
+  transform: translateY(-2px);
+  transition: opacity var(--sb-mid) var(--sb-ease), transform var(--sb-mid) var(--sb-ease), visibility var(--sb-mid);
 }
 .stashboard-about:hover .stashboard-about-tip,
 .stashboard-about:focus-within .stashboard-about-tip {
   visibility: visible;
   opacity: 1;
+  transform: none;
+  transition-delay: 250ms;
 }
-/* A module's own colour and symbol */
+/* A module's own symbol: its colour (a hue) stays in the symbol's tile and
+   in small accents; the surfaces stay neutral, so the page reads calm. */
 .stashboard-module.has-theme {
-  --tint: hsl(var(--hue) 75% 62%);
-  border-top: 3px solid hsl(var(--hue) 70% 52%);
-  background:
-    linear-gradient(165deg, hsl(var(--hue) 70% 45% / 0.2), hsl(var(--hue) 70% 45% / 0) 55%),
-    var(--stashboard-panel);
-}
-.stashboard-discover .stashboard-module.has-theme {
-  background:
-    linear-gradient(165deg, hsl(var(--hue) 70% 45% / 0.2), hsl(var(--hue) 70% 45% / 0) 55%),
-    rgba(20, 26, 31, 0.55);
+  --tint: hsl(var(--hue) 72% 68%);
 }
 .stashboard-module.has-theme .stashboard-module-head h2 {
   display: flex;
   align-items: center;
-  gap: 8px;
-  color: var(--tint);
+  gap: 10px;
 }
 .stashboard-module-icon {
   display: grid;
+  flex: none;
   place-items: center;
-  width: 26px;
-  height: 26px;
-  font-size: 0.95rem;
+  width: 28px;
+  height: 28px;
+  font-size: 0.9rem;
   letter-spacing: 0;
-  border-radius: 7px;
-  background: hsl(var(--hue) 70% 50% / 0.25);
+  border-radius: var(--sb-r-sm);
+  background: hsl(var(--hue) 70% 55% / 0.14);
+  box-shadow: inset 0 0 0 1px hsl(var(--hue) 70% 60% / 0.22);
 }
+/* Quiet buttons inside modules: More, Hunt and the like. */
 .stashboard-more {
   align-self: center;
-  margin-top: 12px;
-  padding: 3px 14px;
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--tint, var(--stashboard-accent));
-  border: 1px solid currentColor;
-  border-radius: 999px;
-  background: none;
+  min-height: 32px;
+  margin-top: 14px;
+  padding: 4px 16px;
+  font-size: var(--sb-fs-sm);
+  font-weight: 500;
+  color: var(--sb-text-2);
+  border: 1px solid var(--sb-border-strong);
+  border-radius: var(--sb-r-pill);
+  background: transparent;
+  transition: background-color var(--sb-fast) ease, color var(--sb-fast) ease, border-color var(--sb-fast) ease;
 }
 .stashboard-more:hover {
-  background: hsl(var(--hue, 205) 70% 50% / 0.18);
+  color: var(--sb-text);
+  border-color: rgba(255, 255, 255, 0.24);
+  background: var(--sb-surface-2);
 }
 
 .stashboard-module-extra {
@@ -256,21 +397,32 @@
   white-space: nowrap;
 }
 .stashboard-view-all {
-  padding: 0;
-  font-size: 0.85rem;
-  color: var(--stashboard-accent);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 0;
+  font-size: var(--sb-fs-sm);
+  font-weight: 500;
+  color: var(--sb-accent-text);
   background: none;
   border: 0;
+  border-radius: var(--sb-r-xs);
+}
+.stashboard-view-all:hover {
+  color: #fff;
+  text-decoration: none;
 }
 .stashboard-row-message {
-  margin: 0.25rem 0;
-  opacity: 0.75;
+  margin: 4px 0;
+  font-size: var(--sb-fs-md);
+  line-height: 1.5;
+  color: var(--sb-text-2);
 }
 .stashboard-skeleton {
   flex: 1;
   min-height: 140px;
-  border-radius: 8px;
-  background: linear-gradient(90deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.04));
+  border-radius: var(--sb-r-md);
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.035));
   background-size: 200% 100%;
   animation: stashboard-shimmer 1.4s ease-in-out infinite;
 }
@@ -300,8 +452,9 @@
   overflow: hidden;
   aspect-ratio: 16 / 9;
   max-width: 100%;
-  border-radius: 8px;
-  background: rgba(0, 0, 0, 0.35);
+  border-radius: var(--sb-r-md);
+  background: var(--sb-media);
+  box-shadow: inset 0 0 0 1px var(--sb-border);
 }
 .stashboard-thumb img,
 .stashboard-thumb video {
@@ -312,36 +465,52 @@
   object-fit: cover;
 }
 .stashboard-thumb img {
-  transition: transform 0.25s ease;
+  transition: transform var(--sb-slow) var(--sb-ease);
 }
 .stashboard-thumb:hover img {
-  transform: scale(1.04);
+  transform: scale(1.03);
 }
 /* Hovered a moment: the picture pops out (and its preview plays) */
 .stashboard-thumb {
-  transition: transform 0.22s ease, box-shadow 0.22s ease;
+  transition: transform var(--sb-mid) var(--sb-ease), box-shadow var(--sb-mid) var(--sb-ease);
 }
 .stashboard-thumb.is-popped {
   z-index: 20;
-  transform: scale(1.12);
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.6), 0 0 0 2px rgba(255, 255, 255, 0.18);
+  transform: scale(1.1);
+  box-shadow: var(--sb-shadow-lg), 0 0 0 1px rgba(255, 255, 255, 0.2);
 }
 .stashboard-module:has(.is-popped) {
   z-index: 5;
 }
+/* Reduced motion: no zooms, slides or shimmer; colour changes stay. */
 @media (prefers-reduced-motion: reduce) {
-  .stashboard-thumb, .stashboard-spotlight { transition: none; }
+  .stashboard *,
+  .stashboard *::before,
+  .stashboard *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+  .stashboard-thumb, .stashboard-spotlight,
+  .stashboard-thumb img, .stashboard-face-image img, .stashboard-pick-image img,
+  .stashboard-bubble-face, .stashboard-teaser-art img { transition: none !important; }
+  .stashboard-thumb.is-popped, .stashboard-spotlight.is-popped,
+  .stashboard-thumb:hover img, .stashboard-face-image:hover img, .stashboard-pick-image:hover img,
+  .stashboard-bubble:hover .stashboard-bubble-face { transform: none !important; }
 }
 .stashboard-duration {
   position: absolute;
   right: 6px;
   bottom: 6px;
   z-index: 1;
-  padding: 0 0.35rem;
-  font-size: 0.75rem;
+  padding: 1px 6px;
+  font-size: var(--sb-fs-2xs);
+  font-weight: 600;
+  line-height: 1.4;
   color: #fff;
-  border-radius: 3px;
+  border-radius: var(--sb-r-xs);
   background: rgba(0, 0, 0, 0.72);
+  font-variant-numeric: tabular-nums;
 }
 .stashboard-progress {
   position: absolute;
@@ -349,8 +518,8 @@
   right: 0;
   bottom: 0;
   z-index: 1;
-  height: 4px;
-  background: rgba(255, 255, 255, 0.25);
+  height: 3px;
+  background: rgba(255, 255, 255, 0.22);
 }
 .stashboard-progress i {
   display: block;
@@ -365,18 +534,24 @@
 }
 .stashboard-scene-title {
   display: block;
-  margin-top: 6px;
+  margin-top: 8px;
   overflow: hidden;
   font-weight: 600;
-  font-size: 0.85rem;
-  color: inherit;
+  font-size: var(--sb-fs-md);
+  line-height: 1.35;
+  color: var(--sb-text);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+a.stashboard-scene-title:hover {
+  color: #fff;
+  text-decoration: none;
+}
 .stashboard-scene-meta {
   overflow: hidden;
-  font-size: 0.78rem;
-  color: var(--stashboard-muted);
+  font-size: var(--sb-fs-xs);
+  line-height: 1.45;
+  color: var(--sb-text-2);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -402,21 +577,28 @@
   margin-top: 10px;
 }
 .stashboard-chip {
-  padding: 2px 10px;
-  font-size: 0.78rem;
-  color: inherit;
-  border: 0;
-  border-radius: 999px;
-  background: var(--stashboard-panel-2);
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 2px 12px;
+  font-size: var(--sb-fs-xs);
+  font-weight: 500;
+  color: var(--sb-text);
+  border: 1px solid var(--sb-border);
+  border-radius: var(--sb-r-pill);
+  background: var(--sb-surface-2);
+  transition: background-color var(--sb-fast) ease, border-color var(--sb-fast) ease;
 }
 .stashboard-chip:hover {
-  color: inherit;
+  color: #fff;
   text-decoration: none;
-  background: rgba(255, 255, 255, 0.18);
+  border-color: var(--sb-border-strong);
+  background: var(--sb-surface-3);
 }
 .stashboard-chip.is-on {
   color: #fff;
-  background: var(--stashboard-accent);
+  border-color: transparent;
+  background: var(--sb-accent);
 }
 
 /* Spotlight */
@@ -424,13 +606,13 @@
   min-height: 380px;
   padding: 0;
   overflow: hidden;
-  background: rgba(0, 0, 0, 0.3);
-  transition: transform 0.3s ease, box-shadow 0.3s ease;
+  background: var(--sb-sunken);
+  transition: transform var(--sb-slow) var(--sb-ease), box-shadow var(--sb-slow) var(--sb-ease);
 }
 .stashboard-spotlight.is-popped {
   z-index: 6;
-  transform: scale(1.02);
-  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.6);
+  transform: scale(1.01);
+  box-shadow: var(--sb-shadow-lg);
 }
 .stashboard-spotlight-video {
   position: absolute;
@@ -474,19 +656,22 @@
 }
 .stashboard-spotlight-reason {
   align-self: flex-start;
-  padding: 2px 10px;
-  font-size: 0.78rem;
+  padding: 3px 10px;
+  font-size: var(--sb-fs-xs);
   font-weight: 600;
-  color: var(--stashboard-discover);
-  border-radius: 999px;
-  background: rgba(224, 165, 38, 0.18);
+  letter-spacing: 0.01em;
+  color: #f3c766;
+  border: 1px solid rgba(224, 165, 38, 0.3);
+  border-radius: var(--sb-r-pill);
+  background: rgba(224, 165, 38, 0.16);
+  backdrop-filter: blur(6px);
 }
 .stashboard .stashboard-spotlight-title {
   margin: 0.3rem 0 0;
-  font-size: 2.1rem;
+  font-size: 2.25rem;
   font-weight: 700;
   line-height: 1.1;
-  letter-spacing: 0;
+  letter-spacing: -0.02em;
   text-transform: none;
   color: #fff;
   text-wrap: balance;
@@ -495,8 +680,8 @@
   color: inherit;
 }
 .stashboard-spotlight-meta {
-  font-size: 0.85rem;
-  opacity: 0.8;
+  font-size: var(--sb-fs-md);
+  color: rgba(255, 255, 255, 0.78);
 }
 .stashboard-spotlight-details {
   display: -webkit-box;
@@ -509,69 +694,108 @@
 .stashboard-spotlight-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: 0.4rem;
+  gap: 8px;
+  margin-top: 8px;
+}
+.stashboard-spotlight-actions .btn,
+.stashboard-memory-text .btn,
+.stashboard-surprise-actions .btn,
+.stashboard-pick-actions .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: var(--sb-r-sm);
+  font-weight: 500;
+}
+.stashboard-spotlight-actions .btn {
+  min-height: 38px;
+  padding: 6px 16px;
 }
 .stashboard-spotlight .stashboard-chip {
-  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(6px);
 }
 
 /* Up next */
 .stashboard-upnext {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 .stashboard-upnext-item {
   display: grid;
   grid-template-columns: 128px minmax(0, 1fr) auto;
-  gap: 10px;
+  gap: 12px;
   align-items: center;
 }
 .stashboard-upnext-item .stashboard-scene-title {
   margin-top: 0;
 }
 .stashboard-upnext-left {
-  font-size: 0.78rem;
+  font-size: var(--sb-fs-xs);
   font-weight: 600;
-  color: var(--stashboard-accent);
+  color: var(--sb-accent-text);
 }
 .stashboard-upnext-label {
-  margin-top: 4px;
-  font-size: 0.78rem;
-  color: var(--stashboard-muted);
+  margin-top: 6px;
+  padding-top: 12px;
+  font-size: var(--sb-fs-2xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--sb-text-3);
+  border-top: 1px solid var(--sb-border);
 }
 .stashboard-continue-actions {
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
+/* Round icon buttons (✓ ✕ 📌): 28px, 36px for touch. */
 .stashboard-icon-button {
   display: grid;
   place-items: center;
   width: 28px;
   height: 28px;
   padding: 0;
-  font-size: 0.8rem;
-  color: var(--stashboard-muted);
-  border: 0;
+  font-size: var(--sb-fs-sm);
+  line-height: 1;
+  color: var(--sb-text-2);
+  border: 1px solid var(--sb-border);
   border-radius: 50%;
-  background: var(--stashboard-panel-2);
+  background: var(--sb-surface-2);
+  transition: background-color var(--sb-fast) ease, color var(--sb-fast) ease, border-color var(--sb-fast) ease, transform var(--sb-fast) ease;
 }
 .stashboard-icon-button:hover:not(:disabled) {
   color: #fff;
-  background: var(--stashboard-accent);
+  border-color: transparent;
+  background: var(--sb-accent);
+}
+.stashboard-icon-button:active:not(:disabled) {
+  transform: scale(0.92);
+}
+.stashboard-icon-button:disabled {
+  cursor: progress;
+  opacity: 0.5;
 }
 .stashboard-icon-button.stashboard-remove:hover:not(:disabled),
 .stashboard-icon-button.is-error {
-  background: #c23030;
   color: #fff;
+  border-color: transparent;
+  background: var(--sb-danger);
+}
+@media (pointer: coarse) {
+  .stashboard-icon-button,
+  .stashboard-card-actions .stashboard-icon-button {
+    width: 36px;
+    height: 36px;
+  }
 }
 
 /* Your performers */
 .stashboard-module-bubbles {
-  padding: 10px 14px 6px;
-  background: none;
+  padding-bottom: 8px;
 }
 /* Centred; when there are more than fit, they scroll (the auto margins
    centre without cutting off the first ones, unlike justify-content). */
@@ -607,8 +831,9 @@
   aspect-ratio: 2 / 3;
   margin: 0 auto;
   padding: 3px;
-  border-radius: 14px;
+  border-radius: var(--sb-r-lg);
   background: conic-gradient(var(--stashboard-discover), #e05b26, var(--stashboard-discover));
+  transition: transform var(--sb-mid) var(--sb-ease), box-shadow var(--sb-mid) var(--sb-ease);
 }
 .stashboard-bubble.is-radar .stashboard-bubble-face {
   background: conic-gradient(#3dcc91, var(--stashboard-accent), #3dcc91);
@@ -621,7 +846,7 @@
   width: 100%;
   height: 100%;
   object-fit: contain;
-  border: 3px solid #202b33;
+  border: 3px solid var(--sb-ring-bg);
   border-radius: 11px;
   background: #30404d;
 }
@@ -630,7 +855,8 @@
   opacity: 0.75;
 }
 .stashboard-bubble:hover .stashboard-bubble-face {
-  transform: scale(1.06);
+  transform: translateY(-2px) scale(1.03);
+  box-shadow: var(--sb-shadow-md);
 }
 .stashboard-bubble-count {
   position: absolute;
@@ -642,15 +868,17 @@
   font-weight: 700;
   line-height: 18px;
   color: #fff;
-  border: 2px solid #202b33;
-  border-radius: 999px;
-  background: var(--stashboard-accent);
+  border: 2px solid var(--sb-ring-bg);
+  border-radius: var(--sb-r-pill);
+  background: var(--sb-accent);
+  font-variant-numeric: tabular-nums;
 }
 .stashboard-bubble-name {
   display: block;
-  margin-top: 6px;
+  margin-top: 8px;
   overflow: hidden;
-  font-size: 0.78rem;
+  font-size: var(--sb-fs-xs);
+  font-weight: 500;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -750,6 +978,13 @@
 .stashboard-thumb:focus-visible .stashboard-mosaic-caption {
   opacity: 1;
 }
+/* No hover on touch screens: the titles show right away. */
+@media (hover: none) {
+  .stashboard-rank-caption,
+  .stashboard-mosaic-caption {
+    opacity: 1;
+  }
+}
 .stashboard-rank-caption .stashboard-scene-title,
 .stashboard-mosaic-caption .stashboard-scene-title {
   margin: 0;
@@ -805,7 +1040,7 @@
   width: 56px;
   height: 56px;
   overflow: hidden;
-  border-radius: 10px;
+  border-radius: var(--sb-r-md);
   background: #f5f8fa;
 }
 .stashboard-studio-logo img {
@@ -854,8 +1089,13 @@
   font-size: 1.15rem;
   font-weight: 700;
   line-height: 1.25;
-  color: inherit;
+  letter-spacing: -0.01em;
+  color: var(--sb-text);
   text-wrap: balance;
+}
+.stashboard-memory-ask:hover {
+  color: #fff;
+  text-decoration: none;
 }
 
 /* Surprise me */
@@ -864,9 +1104,8 @@
   justify-content: center;
   min-height: 200px;
   background:
-    radial-gradient(circle at 25% 15%, rgba(47, 143, 216, 0.4), rgba(47, 143, 216, 0) 60%),
-    radial-gradient(circle at 85% 90%, rgba(194, 48, 120, 0.4), rgba(194, 48, 120, 0) 55%),
-    var(--stashboard-panel);
+    radial-gradient(circle at 50% 30%, hsl(var(--hue, 330) 70% 55% / 0.18), transparent 65%),
+    var(--sb-surface);
 }
 .stashboard-surprise-image {
   position: absolute;
@@ -890,8 +1129,7 @@
 }
 .stashboard .stashboard-surprise h2 {
   font-size: 1.15rem;
-  letter-spacing: 0;
-  text-transform: none;
+  letter-spacing: -0.01em;
   color: #fff;
 }
 .stashboard-surprise .stashboard-scene-meta {
@@ -919,49 +1157,60 @@
   overflow: hidden;
   aspect-ratio: 16 / 9;
   max-width: 100%;
-  border-radius: 8px;
-  background: rgba(0, 0, 0, 0.35);
-  box-shadow: inset 0 0 0 1px rgba(224, 165, 38, 0.35);
+  border-radius: var(--sb-r-md);
+  background: var(--sb-media);
+  box-shadow: inset 0 0 0 1px rgba(224, 165, 38, 0.3);
 }
 .stashboard-ext-card.is-owned .stashboard-ext-thumb {
-  box-shadow: inset 0 0 0 2px rgba(40, 167, 69, 0.8);
+  box-shadow: inset 0 0 0 2px rgba(47, 168, 106, 0.75);
 }
 .stashboard-ext-thumb img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  transition: transform var(--sb-slow) var(--sb-ease);
+}
+.stashboard-ext-thumb:hover img {
+  transform: scale(1.03);
 }
 .stashboard-ext-ribbon {
   position: absolute;
   top: 5px;
   left: 5px;
-  padding: 0 0.35rem;
-  font-size: 0.62rem;
-  font-weight: 800;
-  letter-spacing: 0.04em;
+  z-index: 1;
+  padding: 1px 6px;
+  font-size: 0.625rem;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
   color: #1b1b1b;
-  border-radius: 3px;
-  background: var(--stashboard-discover);
+  border-radius: var(--sb-r-xs);
+  background: var(--sb-amber);
 }
 .stashboard-ext-body {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  padding-top: 6px;
+  padding-top: 8px;
 }
 .stashboard-ext-title {
   overflow: hidden;
   font-weight: 600;
-  font-size: 0.85rem;
-  color: inherit;
+  font-size: var(--sb-fs-md);
+  line-height: 1.35;
+  color: var(--sb-text);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+.stashboard-ext-title:hover {
+  color: #fff;
+}
 .stashboard-ext-meta {
   overflow: hidden;
-  font-size: 0.78rem;
-  color: var(--stashboard-muted);
+  font-size: var(--sb-fs-xs);
+  line-height: 1.45;
+  color: var(--sb-text-2);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -973,15 +1222,16 @@
 }
 .stashboard-badge {
   align-self: flex-start;
-  padding: 0 0.45rem;
-  margin-bottom: 0.15rem;
-  font-size: 0.72rem;
-  font-weight: 700;
-  border-radius: 999px;
+  padding: 1px 8px;
+  margin-bottom: 2px;
+  font-size: var(--sb-fs-2xs);
+  font-weight: 600;
+  line-height: 1.5;
+  border-radius: var(--sb-r-pill);
 }
 .stashboard-badge-owned {
   color: #fff;
-  background: #28a745;
+  background: var(--sb-success);
 }
 .stashboard-badge-owned:hover {
   color: #fff;
@@ -993,19 +1243,19 @@
 .stashboard-chart {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
 .stashboard-chart-item {
   display: grid;
   grid-template-columns: 22px 96px minmax(0, 1fr) auto;
-  gap: 10px;
+  gap: 12px;
   align-items: center;
 }
 .stashboard-chart-rank {
   font-size: 1.15rem;
-  font-weight: 800;
+  font-weight: 700;
   text-align: center;
-  color: var(--stashboard-discover);
+  color: var(--sb-amber);
   font-variant-numeric: tabular-nums;
 }
 .stashboard-chart-item .stashboard-ext-body {
@@ -1019,13 +1269,11 @@
 }
 
 /* Discover: what isn't in your library, set apart from what is */
+/* Discover: a page of its own, so no frame around it; the amber of its
+   title, the StashDB labels and the tab say where you are. */
 .stashboard-discover {
   position: relative;
   margin: 2.25rem 0 1rem;
-  padding: 1rem 1rem 1rem;
-  border: 1px solid rgba(224, 165, 38, 0.28);
-  border-radius: 16px;
-  background: linear-gradient(180deg, rgba(224, 165, 38, 0.12), rgba(224, 165, 38, 0.02) 60%);
 }
 .stashboard:not(.is-editing) .stashboard-discover:not(:has(.stashboard-module)):not(:has(.stashboard-expand-building)) {
   display: none;
@@ -1034,20 +1282,22 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: 0.9rem;
+  gap: 16px;
+  margin-bottom: 20px;
 }
 .stashboard-discover-title {
   margin: 0;
-  font-size: 1.35rem;
-  color: var(--stashboard-discover);
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--sb-text);
 }
 .stashboard-discover-sub {
-  margin: 0.15rem 0 0;
-  opacity: 0.75;
-}
-.stashboard-discover .stashboard-module {
-  background: rgba(20, 26, 31, 0.55);
+  max-width: 68ch;
+  margin: 4px 0 0;
+  font-size: var(--sb-fs-md);
+  line-height: 1.5;
+  color: var(--sb-text-2);
 }
 
 /* Radar */
@@ -1061,8 +1311,8 @@
   display: block;
   height: 150px;
   overflow: hidden;
-  border-radius: 10px;
-  background: rgba(0, 0, 0, 0.35);
+  border-radius: var(--sb-r-md);
+  background: var(--sb-media);
 }
 .stashboard-radar-portrait img {
   width: 100%;
@@ -1085,14 +1335,15 @@
   text-overflow: ellipsis;
 }
 .stashboard-radar-bar {
-  font-size: 0.8rem;
-  color: var(--stashboard-muted);
+  font-size: var(--sb-fs-sm);
+  color: var(--sb-text-2);
 }
 .stashboard-radar-bar.is-due {
-  padding: 0.35rem 0.5rem;
-  color: #fff;
-  border-radius: 6px;
-  background: rgba(47, 111, 208, 0.3);
+  padding: 6px 10px;
+  color: var(--sb-text);
+  border: 1px solid rgba(47, 143, 216, 0.35);
+  border-radius: var(--sb-r-sm);
+  background: var(--sb-accent-soft);
 }
 .stashboard-radar-stats {
   display: flex;
@@ -1100,8 +1351,8 @@
   margin: 4px 0;
 }
 .stashboard-radar-stats span {
-  font-size: 0.7rem;
-  color: var(--stashboard-muted);
+  font-size: var(--sb-fs-2xs);
+  color: var(--sb-text-2);
 }
 .stashboard-radar-stats b {
   display: block;
@@ -1196,16 +1447,18 @@
 
 /* Customise dialog */
 .stashboard-customise-hint {
-  font-size: 0.9rem;
-  opacity: 0.8;
+  font-size: var(--sb-fs-md);
+  color: var(--sb-text-2);
 }
 
 /* Required Notices (see LICENSE): keep them readable. */
 .stashboard-notice {
-  padding: 0.75rem 1rem;
-  font-size: 0.8rem;
-  opacity: 0.75;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  margin-top: 24px;
+  padding: 12px 16px;
+  font-size: var(--sb-fs-sm);
+  line-height: 1.5;
+  color: var(--sb-text-2);
+  border-top: 1px solid var(--sb-border);
 }
 .stashboard-notice p {
   margin: 0.2rem 0;
@@ -1216,42 +1469,69 @@
   .stashboard-spotlight-title { font-size: 1.5rem; }
 }
 
-/* The separate Stash Curator is still installed */
+/* Something to know or do (the separate Curator is still installed, the
+   StashDB catalogue is being built, saving failed): a calm callout. */
 .stashboard-notice-bar {
-  margin: 0 0 1rem;
-  padding: 0.6rem 0.9rem;
-  border-radius: 8px;
-  color: #1b1b1b;
-  background: #e0a526;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0 0 20px;
+  padding: 12px 16px 12px 14px;
+  font-size: var(--sb-fs-md);
+  line-height: 1.5;
+  color: #f6dfa6;
+  border: 1px solid rgba(224, 165, 38, 0.32);
+  border-left: 3px solid var(--sb-amber);
+  border-radius: var(--sb-r-md);
+  background: var(--sb-amber-soft);
+}
+.stashboard-notice-bar[role="alert"] {
+  color: #ffd2d2;
+  border-color: rgba(214, 69, 69, 0.4);
+  border-left-color: var(--sb-danger);
+  background: rgba(214, 69, 69, 0.12);
 }
 
 
 /* Tabs: the start page and Discover */
+/* A segmented control. */
 .stashboard-tabs {
   display: inline-flex;
-  gap: 3px;
+  gap: 2px;
   padding: 3px;
-  border-radius: 999px;
-  background: var(--stashboard-panel-2);
+  border: 1px solid var(--sb-border);
+  border-radius: var(--sb-r-pill);
+  background: var(--sb-surface);
 }
 .stashboard-tab {
-  padding: 3px 16px;
-  font-size: 0.9rem;
-  font-weight: 600;
-  color: var(--stashboard-muted);
-  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 16px;
+  font-size: var(--sb-fs-md);
+  font-weight: 500;
+  color: var(--sb-text-2);
+  border-radius: var(--sb-r-pill);
+  transition: background-color var(--sb-fast) ease, color var(--sb-fast) ease;
 }
 .stashboard-tab:hover {
-  color: #fff;
+  color: var(--sb-text);
   text-decoration: none;
+  background: var(--sb-surface-2);
 }
-.stashboard-tab.is-on {
+.stashboard-tab.is-on,
+.stashboard-tab.is-on:hover {
   color: #fff;
-  background: var(--stashboard-accent);
+  background: var(--sb-surface-3);
+  box-shadow: var(--sb-shadow-sm), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
 }
-.stashboard.is-discover .stashboard-tab.is-on {
-  color: #1b1b1b;
-  background: var(--stashboard-discover);
+.stashboard-tab.is-on .stashboard-icon {
+  color: var(--sb-accent-text);
+}
+.stashboard.is-discover .stashboard-tab.is-on .stashboard-icon {
+  color: var(--sb-amber);
 }
 .stashboard.is-discover .stashboard-discover {
   margin-top: 0;
@@ -1261,21 +1541,23 @@
 .stashboard-teaser {
   display: flex;
   align-items: center;
-  gap: 28px;
+  gap: 32px;
   container-type: inline-size;
-  padding: 18px 22px;
+  padding: 20px 24px;
   overflow: hidden;
   color: inherit;
-  border: 1px solid rgba(224, 165, 38, 0.35);
-  border-radius: 16px;
+  border: 1px solid rgba(224, 165, 38, 0.22);
+  border-radius: var(--sb-r-lg);
   background:
-    radial-gradient(circle at 0 50%, rgba(224, 165, 38, 0.28), transparent 55%),
-    linear-gradient(110deg, rgba(224, 165, 38, 0.14), rgba(140, 80, 220, 0.14));
+    radial-gradient(ellipse at 0 50%, rgba(224, 165, 38, 0.16), transparent 60%),
+    var(--sb-surface);
+  transition: border-color var(--sb-mid) ease, background-color var(--sb-mid) ease;
 }
 .stashboard-teaser:hover {
   color: inherit;
   text-decoration: none;
-  border-color: var(--stashboard-discover);
+  border-color: rgba(224, 165, 38, 0.5);
+  background-color: var(--sb-surface-2);
 }
 .stashboard-teaser-art {
   display: flex;
@@ -1287,10 +1569,10 @@
   aspect-ratio: 16 / 9;
   margin-left: -36px;
   object-fit: cover;
-  border-radius: 8px;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+  border-radius: var(--sb-r-sm);
+  box-shadow: var(--sb-shadow-md);
   transform: rotate(calc((var(--i, 0) - 2) * 4deg));
-  transition: transform 0.25s ease;
+  transition: transform var(--sb-slow) var(--sb-ease);
 }
 .stashboard-teaser-art img:nth-child(1) { --i: 0; }
 .stashboard-teaser-art img:nth-child(2) { --i: 1; }
@@ -1307,12 +1589,29 @@
   gap: 4px;
 }
 .stashboard-teaser-title {
-  font-size: 1.35rem;
+  font-size: 1.25rem;
   font-weight: 700;
-  color: var(--stashboard-discover);
+  letter-spacing: -0.01em;
+  color: var(--sb-text);
 }
 .stashboard-teaser-sub {
-  opacity: 0.8;
+  font-size: var(--sb-fs-md);
+  color: var(--sb-text-2);
+}
+.stashboard-teaser-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: var(--sb-fs-md);
+  font-weight: 600;
+  color: var(--sb-amber);
+}
+.stashboard-teaser-cta .stashboard-icon {
+  transition: transform var(--sb-mid) var(--sb-ease);
+}
+.stashboard-teaser:hover .stashboard-teaser-cta .stashboard-icon {
+  transform: translateX(3px);
 }
 @media (max-width: 700px) {
   .stashboard-teaser-art { display: none; }
@@ -1321,27 +1620,28 @@
 /* Curator's StashDB cards: why they fit, 📌 and ✕ */
 .stashboard-why {
   overflow: hidden;
-  font-size: 0.75rem;
+  font-size: var(--sb-fs-xs);
   color: var(--tint, var(--stashboard-discover));
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 .stashboard-card-actions {
   display: inline-flex;
-  gap: 4px;
-  margin-top: 5px;
+  gap: 6px;
+  margin-top: 6px;
 }
 .stashboard-card-actions .stashboard-icon-button {
-  width: 24px;
-  height: 24px;
-  font-size: 0.72rem;
+  width: 26px;
+  height: 26px;
+  font-size: var(--sb-fs-2xs);
 }
 .stashboard-icon-button.stashboard-shortlist.is-on {
-  background: hsl(212 70% 45%);
   color: #fff;
+  border-color: transparent;
+  background: var(--sb-accent);
 }
 .stashboard-icon-button.stashboard-dismiss:hover:not(:disabled) {
-  background: #c23030;
+  background: var(--sb-danger);
 }
 .stashboard-chart-item .stashboard-card-actions {
   margin-top: 2px;
@@ -1366,13 +1666,13 @@
   .stashboard-pick-body { grid-template-columns: minmax(0, 1fr); }
 }
 .stashboard-pick-image {
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(224, 165, 38, 0.35);
+  box-shadow: var(--sb-shadow-md), inset 0 0 0 1px rgba(224, 165, 38, 0.3);
 }
 .stashboard-pick-image img {
-  transition: transform 0.4s ease;
+  transition: transform var(--sb-slow) var(--sb-ease);
 }
 .stashboard-pick-image:hover img {
-  transform: scale(1.05);
+  transform: scale(1.03);
 }
 .stashboard-pick-text {
   display: flex;
@@ -1384,6 +1684,7 @@
   font-size: 1.4rem;
   font-weight: 700;
   line-height: 1.15;
+  letter-spacing: -0.015em;
   color: #fff;
   text-wrap: balance;
 }
@@ -1398,7 +1699,8 @@
 .stashboard-pick-why li {
   position: relative;
   padding-left: 18px;
-  font-size: 0.85rem;
+  font-size: var(--sb-fs-md);
+  line-height: 1.6;
   color: var(--tint);
 }
 .stashboard-pick-why li::before {
@@ -1444,8 +1746,9 @@
   width: 100%;
   aspect-ratio: 3 / 4;
   overflow: hidden;
-  border-radius: 12px;
-  background: linear-gradient(160deg, hsl(var(--hue) 60% 40% / 0.5), rgba(0, 0, 0, 0.4));
+  border-radius: var(--sb-r-md);
+  background: var(--sb-media);
+  box-shadow: inset 0 0 0 1px var(--sb-border);
 }
 .stashboard-face-image img {
   position: absolute;
@@ -1454,10 +1757,10 @@
   height: 100%;
   object-fit: cover;
   object-position: center 20%;
-  transition: transform 0.3s ease;
+  transition: transform var(--sb-slow) var(--sb-ease);
 }
 .stashboard-face-image:hover img {
-  transform: scale(1.06);
+  transform: scale(1.04);
 }
 .stashboard-face-initial {
   font-size: 2rem;
@@ -1466,24 +1769,28 @@
 }
 .stashboard-face-name {
   max-width: 100%;
+  margin-top: 4px;
   overflow: hidden;
   font-weight: 600;
-  font-size: 0.85rem;
-  color: inherit;
+  font-size: var(--sb-fs-md);
+  color: var(--sb-text);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 .stashboard-face-why {
   display: -webkit-box;
   overflow: hidden;
-  font-size: 0.72rem;
-  color: var(--stashboard-muted);
+  font-size: var(--sb-fs-xs);
+  line-height: 1.4;
+  color: var(--sb-text-2);
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
 }
 .stashboard-face-hunt {
-  padding: 1px 10px;
-  font-size: 0.72rem;
+  margin-top: 4px;
+  padding: 2px 12px;
+  font-size: var(--sb-fs-xs);
+  border-radius: var(--sb-r-pill);
 }
 
 /* More like … */
@@ -1500,7 +1807,7 @@
   flex-direction: column;
   gap: 4px;
   padding-right: 16px;
-  border-right: 1px dashed hsl(var(--hue) 60% 60% / 0.4);
+  border-right: 1px solid var(--sb-border);
 }
 .stashboard-like-parts {
   display: flex;
@@ -1509,12 +1816,12 @@
   min-width: 0;
 }
 .stashboard .stashboard-like-label {
-  margin: 0 0 6px;
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
+  margin: 0 0 8px;
+  font-size: var(--sb-fs-2xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--tint);
+  color: var(--sb-text-3);
 }
 
 /* Performer Hunt */
@@ -1539,21 +1846,25 @@
   flex: none;
   align-items: center;
   gap: 6px;
-  padding: 2px 12px 2px 2px;
-  font-size: 0.82rem;
-  color: inherit;
+  min-height: 32px;
+  padding: 2px 12px 2px 3px;
+  font-size: var(--sb-fs-sm);
+  font-weight: 500;
+  color: var(--sb-text);
   white-space: nowrap;
-  border: 1px solid transparent;
-  border-radius: 999px;
-  background: var(--stashboard-panel-2);
+  border: 1px solid var(--sb-border);
+  border-radius: var(--sb-r-pill);
+  background: var(--sb-surface-2);
+  transition: background-color var(--sb-fast) ease, border-color var(--sb-fast) ease;
 }
 .stashboard-hunt-target:hover {
-  border-color: var(--tint);
+  border-color: var(--sb-border-strong);
+  background: var(--sb-surface-3);
 }
 .stashboard-hunt-target.is-on {
   color: #fff;
-  border-color: var(--tint);
-  background: hsl(var(--hue) 65% 42% / 0.6);
+  border-color: transparent;
+  background: var(--sb-accent);
 }
 .stashboard-hunt-face {
   display: block;
@@ -1573,34 +1884,60 @@
 .stashboard-hunt-search {
   position: relative;
   flex: 0 1 280px;
+  margin-left: auto;
+}
+/* Inputs look like the rest of the dashboard, whatever Stash's theme does
+   with a bare search field. */
+.stashboard input.form-control {
+  min-height: 34px;
+  color: var(--sb-text);
+  border: 1px solid var(--sb-border-strong);
+  border-radius: var(--sb-r-sm);
+  background: var(--sb-sunken);
+  transition: border-color var(--sb-fast) ease, box-shadow var(--sb-fast) ease;
+}
+.stashboard input.form-control::placeholder {
+  color: var(--sb-text-3);
+}
+.stashboard input.form-control:focus {
+  color: var(--sb-text);
+  border-color: var(--sb-accent);
+  background: var(--sb-sunken);
+  box-shadow: 0 0 0 3px var(--sb-accent-soft);
+  outline: none;
 }
 .stashboard-hunt-found {
   position: absolute;
-  top: calc(100% + 4px);
+  top: calc(100% + 6px);
   left: 0;
   right: 0;
   z-index: 30;
+  max-height: 320px;
   margin: 0;
   padding: 4px;
+  overflow-y: auto;
   list-style: none;
-  border-radius: 10px;
-  background: #1d252c;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6);
+  border: 1px solid var(--sb-border-strong);
+  border-radius: var(--sb-r-md);
+  background: var(--sb-popover);
+  box-shadow: var(--sb-shadow-lg);
 }
 .stashboard-hunt-found button {
   display: flex;
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 4px 6px;
+  min-height: 36px;
+  padding: 4px 8px;
   color: inherit;
   text-align: left;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--sb-r-sm);
   background: none;
 }
-.stashboard-hunt-found button:hover {
-  background: var(--stashboard-panel-2);
+.stashboard-hunt-found button:hover,
+.stashboard-hunt-found button:focus-visible {
+  background: var(--sb-surface-2);
 }
 .stashboard-hunt-found .stashboard-scene-meta {
   margin-left: auto;
@@ -1614,18 +1951,18 @@
 
 /* Your performers: one opened, with their unwatched scenes below */
 .stashboard-bubble.is-open .stashboard-bubble-face {
-  box-shadow: 0 0 0 3px #fff, 0 6px 18px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 0 0 2px var(--sb-ring-bg), 0 0 0 4px var(--sb-text), var(--sb-shadow-md);
 }
 .stashboard-bubble.is-open .stashboard-bubble-name {
   font-weight: 700;
 }
 .stashboard-performer-panel {
-  margin: 8px 0 8px;
-  padding: 12px 14px 14px;
-  border-radius: var(--stashboard-radius);
-  background: rgba(0, 0, 0, 0.28);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  animation: stashboard-drop 0.28s ease;
+  margin: 8px 0;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--sb-border);
+  border-radius: var(--sb-r-md);
+  background: var(--sb-sunken);
+  animation: stashboard-drop var(--sb-slow) var(--sb-ease);
 }
 @keyframes stashboard-drop {
   from { opacity: 0; transform: translateY(-10px); }
@@ -1726,10 +2063,14 @@
   min-height: 160px;
 }
 .stashboard.is-editing .stashboard-slot {
-  border-radius: var(--stashboard-radius);
-  outline: 2px dashed rgba(255, 255, 255, 0.28);
+  border-radius: var(--sb-r-lg);
+  outline: 1.5px dashed rgba(255, 255, 255, 0.26);
   outline-offset: 3px;
   container-type: inline-size;
+  transition: outline-color var(--sb-fast) ease;
+}
+.stashboard.is-editing .stashboard-slot:hover {
+  outline-color: rgba(255, 255, 255, 0.45);
 }
 .stashboard.is-editing .stashboard-slot-body {
   pointer-events: none;
@@ -1768,13 +2109,13 @@
   z-index: 45;
   padding: 4px 10px;
   color: #fff;
-  font-size: 0.8rem;
+  font-size: var(--sb-fs-sm);
   font-weight: 600;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
-  border-radius: 6px;
-  background: var(--stashboard-accent);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  border-radius: var(--sb-r-sm);
+  background: var(--sb-accent);
+  box-shadow: var(--sb-shadow-md);
   transform: translateX(-50%);
   pointer-events: none;
 }
@@ -1792,9 +2133,9 @@
   color: #fff;
   white-space: nowrap;
   text-overflow: ellipsis;
-  border-radius: 8px;
-  background: var(--stashboard-accent, #2f8fd8);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.5);
+  border-radius: var(--sb-r-sm);
+  background: var(--sb-accent, #2f8fd8);
+  box-shadow: var(--sb-shadow-md);
   pointer-events: none;
 }
 /* Over the top of the box, so a box is as high while editing as on the
@@ -1811,10 +2152,11 @@
   justify-content: space-between;
   gap: 4px 8px;
   padding: 4px 6px;
-  font-size: 0.78rem;
-  border-radius: 8px;
-  background: rgba(28, 38, 46, 0.94);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  font-size: var(--sb-fs-xs);
+  border: 1px solid var(--sb-border-strong);
+  border-radius: var(--sb-r-md);
+  background: rgba(26, 34, 41, 0.96);
+  box-shadow: var(--sb-shadow-md);
 }
 /* The line a bottom edge snaps to. */
 .stashboard-snap-guide {
@@ -1859,22 +2201,24 @@
   font-variant-numeric: tabular-nums;
 }
 .stashboard-edit-button {
-  min-width: 26px;
-  height: 26px;
-  padding: 0 7px;
-  color: #f5f8fa;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 8px;
+  color: var(--sb-text);
   border: 0;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.12);
+  border-radius: var(--sb-r-sm);
+  background: var(--sb-surface-3);
+  transition: background-color var(--sb-fast) ease;
 }
 .stashboard-edit-button:hover:not(:disabled) {
-  background: var(--stashboard-accent);
+  color: #fff;
+  background: var(--sb-accent);
 }
 .stashboard-edit-button:disabled {
   opacity: 0.35;
 }
 .stashboard-edit-button.is-remove:hover {
-  background: #c23030;
+  background: var(--sb-danger);
 }
 .stashboard-resize {
   position: absolute;
@@ -1920,10 +2264,12 @@
 .stashboard-slot-placeholder {
   flex: 1;
   padding: 56px 16px 24px;
+  font-size: var(--sb-fs-md);
   text-align: center;
-  color: var(--stashboard-muted);
-  border-radius: var(--stashboard-radius);
-  background: var(--stashboard-panel);
+  color: var(--sb-text-2);
+  border: 1px solid var(--sb-border);
+  border-radius: var(--sb-r-lg);
+  background: var(--sb-surface);
 }
 .stashboard-grid-hint {
   flex: 1;
@@ -1965,14 +2311,17 @@
 .stashboard-picker-found button {
   display: block;
   width: 100%;
-  padding: 4px 8px;
+  min-height: 32px;
+  padding: 4px 10px;
   color: inherit;
   text-align: left;
   border: 0;
-  background: rgba(255, 255, 255, 0.06);
+  border-radius: var(--sb-r-sm);
+  background: none;
 }
-.stashboard-picker-found button:hover {
-  background: rgba(47, 143, 216, 0.4);
+.stashboard-picker-found button:hover,
+.stashboard-picker-found button:focus-visible {
+  background: rgba(47, 143, 216, 0.3);
 }
 .stashboard-picker-none {
   margin: 4px 0 0;
@@ -1986,8 +2335,8 @@
 .stashboard-catalog-list li {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 7px 0;
+  gap: 12px;
+  padding: 10px 0;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 .stashboard-catalog-icon {
@@ -2001,11 +2350,26 @@
   min-width: 0;
 }
 .stashboard-catalog-text > span {
-  font-size: 0.82rem;
-  opacity: 0.7;
+  font-size: var(--sb-fs-sm);
+  line-height: 1.45;
+  opacity: 0.72;
 }
 .stashboard-catalog-on {
-  font-size: 0.78rem;
-  opacity: 0.65;
+  font-size: var(--sb-fs-xs);
+  opacity: 0.7;
   white-space: nowrap;
+}
+
+/* Top five in a narrow box: number one across, the other four two by two. */
+@container (max-width: 559px) {
+  .stashboard-top:not(.is-featured) .stashboard-rank:first-child {
+    grid-column: 1 / -1;
+  }
+}
+.stashboard-discover-head > div {
+  flex: 1;
+  min-width: 0;
+}
+.stashboard .btn:focus:not(:focus-visible) {
+  box-shadow: none;
 }
