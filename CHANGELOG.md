@@ -1,5 +1,15 @@
 # Changelog
 
+## 4.2.1 — 2026-12-15
+
+### Added
+
+- A logo: shown in the dashboard header and the README (`docs/logo/`).
+
+### Changed
+
+- Curator updates now come from upstream (mrx-31415/stash-curator) instead of the fork.
+
 ## 4.2.0 — 2026-12-15
 
 ### Changed
