@@ -2258,6 +2258,8 @@
   // Stash's front page sets no title of its own, so the tab kept whatever
   // the last page (or a plugin) left there. Stashboard names it, the way
   // Stash's pages do ("Stashboard | Stash"), and gives it back on leaving.
+  // The Stashboard mark (docs/logo/mark.svg), inline so no asset or CSP entry is needed.
+  const STASHBOARD_LOGO = "<svg viewBox=\"0 0 64 64\" aria-hidden=\"true\" focusable=\"false\"><defs><linearGradient id=\"sb-bg\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#2d3d4e\"/><stop offset=\"1\" stop-color=\"#1b2631\"/></linearGradient><linearGradient id=\"sb-fr\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"#5bb3f2\"/><stop offset=\"1\" stop-color=\"#2a82cc\"/></linearGradient></defs><rect width=\"64\" height=\"64\" rx=\"16\" fill=\"url(#sb-bg)\"/><rect x=\"13\" y=\"19\" width=\"38\" height=\"26\" rx=\"6.5\" fill=\"#d94a97\" transform=\"rotate(-30 32 32)\"/><rect x=\"13\" y=\"19\" width=\"38\" height=\"26\" rx=\"6.5\" fill=\"#e0a526\" transform=\"rotate(-13 32 32)\"/><rect x=\"13\" y=\"19\" width=\"38\" height=\"26\" rx=\"6.5\" fill=\"url(#sb-fr)\" transform=\"rotate(6 32 32)\"/><g transform=\"rotate(6 32 32)\"><path d=\"M32 22.6c-4.6-2.6-9.6.6-9.6 5.8 0 5.6 4.3 9.8 9.6 10.4 5.3-.6 9.6-4.8 9.6-10.4 0-5.2-5-8.4-9.6-5.8z\" fill=\"#ff9d7a\"/><path d=\"M32 23.6c-1.7 4.4-1.7 9.6 0 14.6\" fill=\"none\" stroke=\"#e4624a\" stroke-width=\"1.4\" stroke-linecap=\"round\"/><path d=\"M32.6 22.4c.6-2.6 2.6-4.2 5.2-4.2-.2 2.6-2.2 4.4-5.2 4.2z\" fill=\"#5cc47a\"/></g><path d=\"M51 7l1.6 3.9 3.9 1.6-3.9 1.6L51 18l-1.6-3.9-3.9-1.6 3.9-1.6z\" fill=\"#e0a526\"/><path d=\"M12.5 16.2c-1.9-1.5-4.4.6-2.6 2.6l2.6 2.4 2.6-2.4c1.8-2 -.7-4.1-2.6-2.6z\" fill=\"#ff6b9a\" transform=\"rotate(-14 12.5 18)\"/><path d=\"M10 47l1 2.4 2.4 1-2.4 1L10 53.8l-1-2.4-2.4-1 2.4-1z\" fill=\"#7cc4f5\"/></svg>";
   const TAB_TITLE = "Stashboard";
 
   function useTabTitle() {
@@ -2527,7 +2529,9 @@
 
     return h("div", { className: `stashboard is-${shownTab}${editing ? " is-editing" : ""}${dragging.drag ? " is-dragging" : ""}${dragging.resizing ? ` is-resizing-${dragging.resizing.kind}` : ""}` },
       h("div", { className: "stashboard-toolbar" },
-        h("span", { className: "stashboard-brand" }, "Stashboard"),
+        h("span", { className: "stashboard-brand" },
+          h("span", { className: "stashboard-logo", dangerouslySetInnerHTML: { __html: STASHBOARD_LOGO } }),
+          "Stashboard"),
         hasDiscover ? h("nav", { className: "stashboard-tabs" }, tabButton("home"), tabButton("discover")) : null,
         editing
           ? h("span", { className: "stashboard-toolbar-actions" },
