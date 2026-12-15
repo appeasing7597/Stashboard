@@ -1,38 +1,38 @@
 {
   "comment": "Written by `node scripts/curator.js build-core`. The curator-core binaries for curator/ as patched by curator-adapter/, deflated, attached to the release below.",
-  "sourceHash": "62dec8135b813acf192c326e298ff265190f98c703f4b8cd6fcbed4889ac58b8",
-  "curatorVersion": "0.58.1",
-  "release": "curator-core-62dec8135b81",
+  "sourceHash": "608df73aa89948f9f7bfc0aec6d86ff59db81102cf19461633995b423b9b4e14",
+  "curatorVersion": "0.69.0",
+  "release": "curator-core-608df73aa899",
   "binaries": [
     {
       "name": "curator-core-darwin-amd64",
-      "size": 13606809,
-      "crc32": 3419833469,
-      "sha256": "07a74ab8b7991f3457dbfa9880eb0852648ae6f8c65c9fa170146edb8d903f00"
+      "size": 15331347,
+      "crc32": 1466738488,
+      "sha256": "6f5ab6aebe4ac5ae9af2a59b21d3b9e5fe9719509bf9b00bc101608ff22a2b87"
     },
     {
       "name": "curator-core-darwin-arm64",
-      "size": 12447650,
-      "crc32": 3298720037,
-      "sha256": "580f932f6a9a25a4c0bd2bcd2edf9765180bc4a3ea6d8da74a79190a8b5de02e"
+      "size": 13921746,
+      "crc32": 830834022,
+      "sha256": "6a734f59e7d56105953720074ee799a04a1389661652a0a5373d371960ae10c1"
     },
     {
       "name": "curator-core-linux-amd64",
-      "size": 13709776,
-      "crc32": 2418029695,
-      "sha256": "6c566cff4dc888b6e56d20f8af30e2209eac391290b8ea0ae18b30c7a53f3fff"
+      "size": 15433968,
+      "crc32": 3979435148,
+      "sha256": "3ce1e12445deb6757076cfa68f59b8203088b168572c90c804a63d7bbedbea96"
     },
     {
       "name": "curator-core-linux-arm64",
-      "size": 12311344,
-      "crc32": 3854337557,
-      "sha256": "62c2b1ef2ac972616db60c3f7832fa4b06f7d1b50f4b25aa07e911ff44ffbef8"
+      "size": 13783568,
+      "crc32": 1747814107,
+      "sha256": "91dcc15d1f8339d0fb2081214f84102b6dbedd011ea176ac6f3bf594d66502b2"
     },
     {
       "name": "curator-core-windows-amd64.exe",
-      "size": 14051840,
-      "crc32": 4006308036,
-      "sha256": "b630600731bf9912cc36bd46c684435a2cd91c4b787ea5de96d0cd86d8fca058"
+      "size": 15783936,
+      "crc32": 3841430250,
+      "sha256": "72462efce6ce6fb72b1fb8de77c3d6a4e04bc94171bd5af46d7e6c4ba7cf6a5a"
     }
   ]
 }
