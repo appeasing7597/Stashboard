@@ -525,11 +525,12 @@ def test_curate_lane_renders_sections_without_pair_picks() -> None:
     assert 'value: "curate"' in source
     assert "const CURATE_SECTIONS = [" in source
     curate_sections_block = source.split("const CURATE_SECTIONS = [", 1)[1].split("];", 1)[0]
-    # Tag questions is the first section, so an old section=stream link (the
-    # retired Pair picks) falls back to it; Tag sentiment and Impact follow.
+    # The matchups come first, then Tag questions; Tag sentiment and Impact
+    # follow. An old section=stream link (the retired Pair picks) still opens
+    # Tag questions.
     order = [
         curate_sections_block.index(f'value: "{value}"')
-        for value in ("questions", "sentiment", "progress")
+        for value in ("performers", "tag-matchups", "questions", "sentiment", "progress")
     ]
     assert order == sorted(order)
     assert 'label: "Tag questions"' in curate_sections_block
@@ -543,6 +544,9 @@ def test_curate_lane_renders_sections_without_pair_picks() -> None:
     assert 'value: "hypothesis"' not in curate_sections_block
     assert "goto" not in curate_sections_block
     assert "|| CURATE_SECTIONS[0]" in source
+    assert 'route.get("section") === "stream" ? "questions"' in source
+    # The old ladder page is now a tab of Performer matchups.
+    assert 'route.get("section") === "ladder" ? "performers"' in source
     # The Manage "Sentiment review" maintenance item is a different surface and
     # must survive the Curate section changes.
     assert 'label: "Sentiment review"' in source
@@ -621,7 +625,10 @@ def test_thumb_follow_up_is_optional_and_survives_card_removal() -> None:
         'if ((feedbackType === "thumb_up" || feedbackType === "thumb_down") && onReaction)'
         in source
     )
-    assert 'if (feedbackType !== "thumb_up") onRemove?.(item.scene_id);' in source
+    assert (
+        'if (feedbackType !== "thumb_up") onRemove?.(item.scene_id, { feedbackId, feedbackType });'
+        in source
+    )
     assert source.count("React.createElement(SceneReasonFollowUp, {") == 3
     assert "TagSentimentFollowUp" not in source
     assert 'operation: "get_tag_sentiment_follow_up"' not in source
@@ -821,6 +828,7 @@ def test_settings_panel_reads_and_saves_every_configured_field() -> None:
         "whisparrApiKey",
         "whisparrRootFolder",
         "whisparrQualityProfileId",
+        "whisparrMonitor",
         "whisparrSearchImmediately",
     ):
         assert f'key: "{key}"' in source
@@ -861,7 +869,9 @@ const vm = require('node:vm');
 const source = fs.readFileSync(process.argv[1], 'utf8');
 const classes = new Set();
 let settings = {}, fail = false;
+const voices = [];
 const context = {
+  applyChatVoice: (voice) => voices.push(voice),
   document: { body: { dataset: {}, classList: { toggle(name, hidden) {
     assert.equal(name, 'curator-hide-card-badges');
     if (hidden) classes.add(name); else classes.delete(name);
@@ -889,6 +899,8 @@ vm.runInContext(source.slice(source.indexOf('  async function configurePlugin(')
     await context.getPluginSettings();
     assert.equal(context.document.body.dataset.curatorDetailPageControls, expected);
   }
+  await context.configurePlugin({ chatVoice: 'clerk' });
+  assert.equal(voices.at(-1), 'clerk', 'a saved voice applies at once');
   await context.configurePlugin({ pageSize: 42, hideCardRatings: true });
   assert.equal(classes.size, 1, 'hiding applies immediately after save');
   classes.clear();
@@ -926,11 +938,14 @@ def test_header_controls_work_without_hover_and_settings_switches_have_labels() 
     health = controls.split("const healthTrigger =", 1)[1].split("const healthControl =", 1)[0]
     assert "NavLink" in health
     assert "?view=manage&section=tasks" in health
-    size = controls.split("const cardSizeControl =", 1)[1].split("return React.createElement", 1)[0]
-    assert '"details"' in size and '"summary"' in size
-    assert 'type: "range"' in size
-    assert "HoverPopover" not in size
-    assert "onChangeCardSize(Number(event.target.value))" in size
+    # Card size lives in the Display menu, a native disclosure shared by
+    # Recommendations and Find, so it works without hover too.
+    assert "cardSizeControl" not in controls
+    menu = source.split("  function DisplaySize(", 1)[1].split("  function ThumbnailTile(", 1)[0]
+    assert '"details"' in menu and '"summary"' in menu
+    assert 'type: "range"' in menu
+    assert "HoverPopover" not in menu
+    assert "React.createElement(DisplaySize)" in menu
 
     # Render the actual shared settings control with a minimal React stub:
     # each visible label must target its input, including boolean switches.
@@ -1018,8 +1033,8 @@ def test_plugin_performer_hunt_keeps_results_and_reuses_external_cards() -> None
     assert '["all", `All ${huntCounts.all}`]' in source
     assert '["linked", `In library ${huntCounts.linked}`]' in source
     assert '["unlinked", `Not linked locally ${huntCounts.unlinked}`]' in source
-    assert 'kind: "tag", label: "Include tags"' in source
-    assert 'kind: "tag", label: "Exclude tags"' in source
+    assert 'kind: "tag", label: "Tags"' in source
+    assert "excluded: excludeTags, onExcludedChange: onExcludeTagsChange" in source
     # Similar/Expand/Hunt share one FilterBar component (variant-gated), so
     # this markup now appears once in FilterBar's definition rather than
     # once per hand-duplicated filter panel.
@@ -1113,7 +1128,8 @@ def test_panels_serialize_full_view_state_to_the_url() -> None:
     assert 'urlNumberField("prn_aggr"' in source
     # URL writes are batched into one history push per user action.
     assert "const search = route.toString();" in source
-    assert 'history[options.replace ? "replace" : "push"]' in source
+    assert "const replace = options.replace || pendingRef.current;" in source
+    assert 'history[replace ? "replace" : "push"]' in source
 
 
 def test_score_review_view_is_a_maintenance_nav_item_and_uses_the_slate_card() -> None:
@@ -1553,8 +1569,8 @@ def test_task_indicator_and_compact_external_tag_rating_are_shared_ui_contracts(
     assert "health?.active_jobs" in source
     assert "?view=manage&section=tasks" in source
     assert "curatorTaskStage(job)" in source
-    assert '"Synchronizing library metadata"' in source
-    assert '"Building the recommendation model"' in source
+    assert '"Syncing your library from Stash"' in source
+    assert '"Scoring your library"' in source
     assert '"Installing optional dependencies"' in source
     assert "curator-task-progress-indeterminate" in source
     assert "showTaskDetails" in source
@@ -1836,6 +1852,7 @@ def test_every_user_visible_empty_and_error_message_is_defensive() -> None:
     assert '" Sync and build now"' in source
     assert '" Rebuild model"' in source
     assert '"Nothing qualifies for this lane right now."' in source
+    assert '"Try For You instead"' in source
     assert "no model exists yet" in source
 
     # ── warnings ──
@@ -2037,3 +2054,15 @@ def test_plugin_css_rules_do_not_nest() -> None:
             blocks.pop()
         start = match.end()
     assert not blocks
+
+
+def test_matchup_and_ladder_class_names_have_styles() -> None:
+    # Every curator-rating-*, curator-ladder-page-* and curator-bracket-*
+    # class the page sets has a rule (a rename once left a list unstyled).
+    root = Path(__file__).resolve().parents[2] / "plugin"
+    source = (root / "stash-curator.js").read_text(encoding="utf-8")
+    css = (root / "stash-curator.css").read_text(encoding="utf-8")
+    used = set(re.findall(r"\b(curator-(?:rating|ladder-page|bracket)-[a-z-]+)\b", source))
+    assert used
+    missing = sorted(name for name in used if f".{name}" not in css)
+    assert missing == []

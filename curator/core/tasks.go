@@ -250,6 +250,14 @@ func runTaskMode(db dbx, pluginDir string, payload jVal, mode string, settings j
 		}
 	}
 	switch mode {
+	case fileQualityTask:
+		progressLog(0.02)
+		infoLog("Reading video resolutions")
+		base, headers := stashConnection(payload)
+		if err := backfillFileQuality(db, base, headers, mappedProgress(0.02, 0.99)); err != nil {
+			return jvNull(), err
+		}
+		return jvObj(jvKey("file_quality_ready", jvBool(true))), nil
 	case localMatchTask:
 		progressLog(0.05)
 		infoLog("Checking your library for scenes already owned")
@@ -262,6 +270,8 @@ func runTaskMode(db dbx, pluginDir string, payload jVal, mode string, settings j
 			return jvNull(), err
 		}
 		return jvObj(jvKey("local_scene_matches_ready", jvBool(true))), nil
+	case sceneHooksTask:
+		return taskSceneHooks(db, pluginDir, payload)
 	case "backup":
 		return taskBackup(db, pluginDir, payload, settings, startedAtMs)
 	case "compact":
@@ -280,6 +290,8 @@ func runTaskMode(db dbx, pluginDir string, payload jVal, mode string, settings j
 		return taskBuild(db, pluginDir, payload, mode)
 	case "sync-build", "full-sync-build":
 		return taskSyncBuild(db, pluginDir, payload, mode, settings)
+	case whisparrSearchTask:
+		return taskWhisparrSearch(db, settings)
 	}
 	return jvNull(), fmt.Errorf("unknown Curator task: %s", mode)
 }
@@ -672,6 +684,10 @@ func taskSyncBuild(db dbx, pluginDir string, payload jVal, mode string, settings
 		synced, err = service.sync(mode == "full-sync-build", false)
 		return err
 	})
+	if err != nil {
+		return jvNull(), err
+	}
+	err = pythonSpan("task.file_quality", func() error { return backfillFileQuality(db, base, headers, nil) })
 	if err != nil {
 		return jvNull(), err
 	}

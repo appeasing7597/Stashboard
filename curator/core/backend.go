@@ -117,8 +117,8 @@ func writeOutput(output jVal) {
 // unknown modes error like Python's "unknown Curator task" (runTaskMode).
 func taskModeNative(mode string) bool {
 	switch mode {
-	case "backup", "compact", "vacuum", "prepare", "sync-plays", "expand-refresh", "expand-rebuild", localMatchTask,
-		"build", "force-build", "update-model", "sync-build", "full-sync-build":
+	case "backup", "compact", "vacuum", "prepare", "sync-plays", "expand-refresh", "expand-rebuild", localMatchTask, fileQualityTask, sceneHooksTask,
+		"build", "force-build", "update-model", "sync-build", "full-sync-build", whisparrSearchTask:
 		return true
 	}
 	return false
@@ -180,6 +180,12 @@ func dispatch(pluginDir string, payload jVal) (jVal, error) {
 		return opGetTasteProfile(pluginDir, payload)
 	case "get_taste_summary":
 		return opGetTasteSummary(pluginDir, payload)
+	case "get_taste_map":
+		return opGetTasteMap(pluginDir, payload)
+	case "get_scene_hooks":
+		return opGetSceneHooks(pluginDir, payload)
+	case "get_performer_map":
+		return opGetPerformerMap(pluginDir, payload)
 	case "get_connection_check":
 		return opGetConnectionCheck(pluginDir, payload)
 	case "get_diagnostics":
@@ -192,10 +198,18 @@ func dispatch(pluginDir string, payload jVal) (jVal, error) {
 		return opGetPerformerHunt(pluginDir, payload)
 	case "get_stashdb_performer_search":
 		return opGetStashdbPerformerSearch(pluginDir, payload)
+	case "get_stashdb_studio_search":
+		return opGetStashdbStudioSearch(pluginDir, payload)
 	case "get_external_similar":
 		return opGetExternalSimilar(pluginDir, payload)
 	case "send_whisparr":
 		return opSendWhisparr(pluginDir, payload)
+	case "get_home_recap":
+		return opGetHomeRecap(pluginDir, payload)
+	case "get_whisparr_overview":
+		return opGetWhisparrOverview(pluginDir, payload)
+	case "whisparr_action":
+		return opWhisparrAction(pluginDir, payload)
 	case "list_backups", "create_backup", "restore_backup", "delete_backup", "download_backup":
 		return opBackupControl(pluginDir, payload)
 	case "update_shortlist":
@@ -224,6 +238,12 @@ func dispatch(pluginDir string, payload jVal) (jVal, error) {
 		return opSubmitEvents(pluginDir, payload)
 	case "forget_viewing":
 		return opForgetViewing(pluginDir, payload)
+	case "get_viewing_history":
+		return opGetViewingHistory(pluginDir, payload)
+	case "set_viewing_choice":
+		return opSetViewingChoice(pluginDir, payload)
+	case "undo_viewing_choice":
+		return opUndoViewingChoice(pluginDir, payload)
 	case "update_config":
 		return opUpdateConfig(pluginDir, payload)
 	case "get_prune_candidates":
@@ -262,6 +282,56 @@ func dispatch(pluginDir string, payload jVal) (jVal, error) {
 		return opGetSceneAffinities(pluginDir, payload)
 	case "get_tag_questions":
 		return opGetTagQuestions(pluginDir, payload)
+	case "get_tag_kinds":
+		return opGetTagKinds(pluginDir, payload)
+	case "set_tag_kind":
+		return opSetTagKind(pluginDir, payload)
+	case "get_tag_groups":
+		return opGetTagGroups(pluginDir, payload)
+	case "set_tag_group":
+		return opSetTagGroup(pluginDir, payload)
+	case "split_tag_group":
+		return opSplitTagGroup(pluginDir, payload)
+	case "not_same_tags":
+		return opNotSameTags(pluginDir, payload)
+	case "get_performer_matchups":
+		return opGetPerformerMatchups(pluginDir, payload)
+	case "submit_performer_matchup":
+		return opSubmitPerformerMatchup(pluginDir, payload)
+	case "undo_performer_matchup":
+		return opUndoPerformerMatchup(pluginDir, payload)
+	case "list_performer_matchups":
+		return opListPerformerMatchups(pluginDir, payload)
+	case "get_matchup_roster":
+		return opGetMatchupRoster(pluginDir, payload)
+	case "get_performer_ladder":
+		return opGetPerformerLadder(pluginDir, payload)
+	case "list_rating_writes":
+		return opListRatingWrites(pluginDir, payload)
+	case "record_rating_writes":
+		return opRecordRatingWrites(pluginDir, payload)
+	case "clear_rating_writes":
+		return opClearRatingWrites(pluginDir, payload)
+	case "get_studio_matchups":
+		return opGetStudioMatchups(pluginDir, payload)
+	case "submit_studio_matchup":
+		return opSubmitStudioMatchup(pluginDir, payload)
+	case "undo_studio_matchup":
+		return opUndoStudioMatchup(pluginDir, payload)
+	case "list_studio_matchups":
+		return opListStudioMatchups(pluginDir, payload)
+	case "get_tag_matchups":
+		return opGetTagMatchups(pluginDir, payload)
+	case "submit_tag_matchup":
+		return opSubmitTagMatchup(pluginDir, payload)
+	case "undo_tag_matchup":
+		return opUndoTagMatchup(pluginDir, payload)
+	case "list_tag_matchups":
+		return opListTagMatchups(pluginDir, payload)
+	case "set_tag_matchup_skip":
+		return opSetTagMatchupSkip(pluginDir, payload)
+	case "set_tag_matchup_line":
+		return opSetTagMatchupLine(pluginDir, payload)
 	case "get_answer_review":
 		return opGetAnswerReview(pluginDir, payload)
 	case "get_curation_impact":

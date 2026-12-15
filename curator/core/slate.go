@@ -148,9 +148,13 @@ func slateFromArgs(db dbx, config, args jVal) (jVal, error) {
 	if err != nil {
 		return jvNull(), err
 	}
+	excludeStudioIDs, err := stringList(args.get("exclude_studio_ids"))
+	if err != nil {
+		return jvNull(), err
+	}
 	gender := argsString(args, "gender", "")
 	return getSlateCore(db, config, lane, count, page, impressionID, context, excludedSet, exploration, drawSeed, drawAtMs,
-		includeTags, excludeTags, performerIDs, studioIDs, gender, requestedMoodID(args))
+		includeTags, excludeTags, performerIDs, studioIDs, excludeStudioIDs, gender, requestedMoodID(args))
 }
 
 // getSlateCore mirrors CuratorAPI.get_slate after arg coercion. The filter
@@ -159,7 +163,7 @@ func slateFromArgs(db dbx, config, args jVal) (jVal, error) {
 // candidates; they don't change ranking. A filtered materialized request
 // scans candidate IDs for its exact total but hydrates only the requested
 // page; exploratory requests still recompute the full slate.
-func getSlateCore(db dbx, config jVal, lane string, count, page int64, impressionID, context jVal, excluded map[string]bool, exploration float64, drawSeed string, drawAtMs int64, includeTags, excludeTags, performerIDs, studioIDs []string, gender string, moodID string) (jVal, error) {
+func getSlateCore(db dbx, config jVal, lane string, count, page int64, impressionID, context jVal, excluded map[string]bool, exploration float64, drawSeed string, drawAtMs int64, includeTags, excludeTags, performerIDs, studioIDs, excludeStudioIDs []string, gender string, moodID string) (jVal, error) {
 	if page < 1 || count < 1 || count > 500 {
 		return jvNull(), fmt.Errorf("invalid recommendation page")
 	}
@@ -179,7 +183,7 @@ func getSlateCore(db dbx, config jVal, lane string, count, page int64, impressio
 	end := page * count
 	diversityEnabled := cfg.get("diversity_enabled").truthy()
 
-	sceneFilter, err := buildSceneFilter(db, includeTags, excludeTags, performerIDs, studioIDs, gender)
+	sceneFilter, err := buildSceneFilter(db, includeTags, excludeTags, performerIDs, studioIDs, excludeStudioIDs, gender)
 	if err != nil {
 		return jvNull(), err
 	}
@@ -409,7 +413,7 @@ const observedPlaybackSQL = `(
 // directPlayFilters mirrors SlateBuilder._direct_play_filters.
 func directPlayFilters(db dbx, nowMs int64) (directPlayFilter, error) {
 	plays := make(map[string]int64)
-	rows, err := db.Query(`SELECT scene_id, max(ended_at_ms) AS last_played FROM play_session
+	rows, err := db.Query(`SELECT scene_id, max(ended_at_ms) AS last_played FROM counted_play_session
 WHERE provenance='direct_player' AND ` + observedPlaybackSQL + ` GROUP BY scene_id`)
 	if err != nil {
 		return directPlayFilter{}, err
@@ -497,7 +501,7 @@ func drawSlate(db dbx, lane string, items []*recommendationItem, seed string, at
 	cooldownMs := cooldownDays * 86_400_000
 	picked := map[string]bool{}
 	for _, query := range []string{
-		"SELECT impression_id, scene_id FROM play_session WHERE scene_id IN (" + marks + ") AND impression_id IS NOT NULL",
+		"SELECT impression_id, scene_id FROM counted_play_session WHERE scene_id IN (" + marks + ") AND impression_id IS NOT NULL",
 		"SELECT impression_id, scene_id FROM feedback WHERE scene_id IN (" + marks + ") AND feedback_type='thumb_up' AND reversed_by_id IS NULL",
 	} {
 		rows, err := db.Query(query, args...)
@@ -1114,10 +1118,16 @@ ON CONFLICT(key) DO UPDATE SET value=excluded.value`, cacheKey, payload.marshalC
 
 // ineligibleLaneScenes returns the lane's scenes that fail
 // materializedRowIsEligible. Every ineligibility reason needs a row in one of
-// the eligibility tables (or a missing available file), so SQLite narrows the
-// lane to those suspects and only they get the full check; lanes span the
-// library, and loading every row into Go dominated the uncached count.
+// the eligibility tables (or a missing available file, or an available file
+// under the quality floor), so SQLite narrows the lane to those suspects and
+// only they get the full check; lanes span the library, and loading every row
+// into Go dominated the uncached count.
 func ineligibleLaneScenes(db dbx, laneSQL string, laneArgs []any, now int64) (map[string]bool, error) {
+	minHeight, err := minVideoHeight(db)
+	if err != nil {
+		return nil, err
+	}
+	args := append(append([]any(nil), laneArgs...), minHeight, minHeight, minHeight)
 	rows, err := db.Query(`SELECT l.scene_id, l.source_lane FROM (`+laneSQL+`) l
 WHERE NOT EXISTS (SELECT 1 FROM source_file f WHERE f.scene_id=l.scene_id AND f.available=1)
    OR l.scene_id IN (SELECT scene_id FROM feedback WHERE reversed_by_id IS NULL)
@@ -1126,7 +1136,10 @@ WHERE NOT EXISTS (SELECT 1 FROM source_file f WHERE f.scene_id=l.scene_id AND f.
    OR l.scene_id IN (SELECT t.scene_id FROM direct_tag_preference d
                      CROSS JOIN scene_tag t ON t.tag_id=d.tag_id WHERE d.blocked=1)
    OR (l.source_lane IN ('best_bets', 'revisit')
-       AND l.scene_id IN (SELECT scene_id FROM play_session WHERE provenance='direct_player'))`, laneArgs...)
+       AND l.scene_id IN (SELECT scene_id FROM counted_play_session WHERE provenance='direct_player'))
+   OR (? > 0 AND l.scene_id IN (SELECT scene_id FROM source_file WHERE available=1
+       AND width IS NOT NULL AND height IS NOT NULL
+       AND min(width, height) < ? AND max(width, height) * 9 < ? * 16))`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -1184,6 +1197,15 @@ func eligibilityFingerprint(db dbx) (string, error) {
 		}
 		digest.Write([]byte(q.label + ":" + strconv.FormatInt(count, 10) + ":" + strconv.FormatInt(maxMs, 10)))
 	}
+	minHeight, err := minVideoHeight(db)
+	if err != nil {
+		return "", err
+	}
+	var measured int64
+	if err := db.QueryRow(`SELECT count(*) FROM source_file WHERE height IS NOT NULL`).Scan(&measured); err != nil {
+		return "", err
+	}
+	digest.Write([]byte("quality:" + strconv.FormatInt(measured, 10) + ":" + strconv.FormatInt(minHeight, 10)))
 	return hex.EncodeToString(digest.Sum(nil)), nil
 }
 
@@ -1331,8 +1353,8 @@ func attachedGenerationID(db dbx, kind string) string {
 // already been classified by the model: no minimum-similarity or
 // favorite-only knob, since those are about ranking a candidate against a
 // source entity, not about narrowing a pre-picked set.
-func buildSceneFilter(db dbx, includeTags, excludeTags, performerIDs, studioIDs []string, gender string) (func(string) bool, error) {
-	if len(includeTags) == 0 && len(excludeTags) == 0 && len(performerIDs) == 0 && len(studioIDs) == 0 && gender == "" {
+func buildSceneFilter(db dbx, includeTags, excludeTags, performerIDs, studioIDs, excludeStudioIDs []string, gender string) (func(string) bool, error) {
+	if len(includeTags) == 0 && len(excludeTags) == 0 && len(performerIDs) == 0 && len(studioIDs) == 0 && len(excludeStudioIDs) == 0 && gender == "" {
 		return nil, nil
 	}
 	// Scene performers are only consulted by the gender and performer
@@ -1353,7 +1375,7 @@ func buildSceneFilter(db dbx, includeTags, excludeTags, performerIDs, studioIDs 
 		}
 	}
 	var studioByScene map[string]string
-	if len(studioIDs) > 0 {
+	if len(studioIDs) > 0 || len(excludeStudioIDs) > 0 {
 		studioByScene, err = studios(db)
 		if err != nil {
 			return nil, err
@@ -1393,6 +1415,10 @@ func buildSceneFilter(db dbx, includeTags, excludeTags, performerIDs, studioIDs 
 	for _, id := range studioIDs {
 		studioIDSet[id] = true
 	}
+	excludeStudioSet := make(map[string]bool, len(excludeStudioIDs))
+	for _, id := range excludeStudioIDs {
+		excludeStudioSet[id] = true
+	}
 	return func(sceneID string) bool {
 		candidatePerformers := performers[sceneID]
 		if gender != "" {
@@ -1431,6 +1457,9 @@ func buildSceneFilter(db dbx, includeTags, excludeTags, performerIDs, studioIDs 
 			return false
 		}
 		if len(studioIDSet) > 0 && !studioIDSet[studioByScene[sceneID]] {
+			return false
+		}
+		if excludeStudioSet[studioByScene[sceneID]] {
 			return false
 		}
 		return true

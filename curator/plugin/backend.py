@@ -558,6 +558,10 @@ def _apply_plugin_settings(connection: Any, settings: dict[str, Any]) -> None:
         "scheduleBackupEnabled": ("schedule_backup_enabled", bool),
         "scheduleBackupIntervalHours": ("schedule_backup_interval_hours", float),
         "scheduleBackupAtHour": ("schedule_backup_at_hour", int),
+        "whisparrSweepEnabled": ("whisparr_sweep_enabled", bool),
+        "whisparrSweepIntervalMinutes": ("whisparr_sweep_interval_minutes", float),
+        "whisparrSweepBatchSize": ("whisparr_sweep_batch_size", int),
+        "whisparrSweepGiveUpDays": ("whisparr_sweep_give_up_days", int),
         "modelUpdateMaxWaitMinutes": ("model_update_max_wait_minutes", float),
         "modelUpdateMinIntervalMinutes": ("model_update_min_interval_minutes", float),
         "pruneTagName": ("prune_tag_name", str),
@@ -569,6 +573,9 @@ def _apply_plugin_settings(connection: Any, settings: dict[str, Any]) -> None:
         "expandSimilarSeedPerFavorite": ("expand_similar_seed_per_favorite", int),
         "ignoredTags": ("ignored_tags", str),
         "newArrivalsIncludeUnorganized": ("new_arrivals_include_unorganized", bool),
+        "minVideoHeight": ("min_video_height", int),
+        "sceneHooks": ("scene_hooks", bool),
+        "sceneHookThreads": ("scene_hook_threads", int),
     }
     overrides = {
         key: convert(settings[source])
@@ -677,8 +684,9 @@ def _health(payload: dict[str, Any]) -> dict[str, object]:
         "curator_version": __version__,
         "stash_version": stash["version"]["version"],
         "database": str(_database_path(payload, settings)),
-        "database_schema": migration.current_version,
+        "database_schema": migration.schema_version,
         "database_schema_latest": migration.latest_version,
+        "database_schema_ahead": bool(migration.ahead_versions),
         "sidecar_ready": not migration.pending_versions,
         "model_id": str(current[0]) if current else None,
         "ready": current is not None,
@@ -748,6 +756,7 @@ def _slate(api: CuratorAPI, args: dict[str, Any]) -> dict[str, object]:
         exclude_tags=_string_list(args.get("exclude_tags")),
         performer_ids=_string_list(args.get("performer_ids")),
         studio_ids=_string_list(args.get("studio_ids")),
+        exclude_studio_ids=_string_list(args.get("exclude_studio_ids")),
         gender=str(args.get("gender") or ""),
     )
 
@@ -929,8 +938,10 @@ def _api(payload: dict[str, Any], operation: str, settings: dict[str, Any]) -> d
                 studio_query=str(args.get("studio_query") or ""),
                 performer_names=_string_list(args.get("performer_names")),
                 studio_names=_string_list(args.get("studio_names")),
+                exclude_studio_names=_string_list(args.get("exclude_studio_names")),
                 hide_phash_matches=bool(args.get("hide_phash_matches", True)),
                 hide_dismissed=bool(args.get("hide_dismissed", True)),
+                hide_whisparr=bool(args.get("hide_whisparr", True)),
                 minimum_score=(
                     float(args["minimum_score"]) if args.get("minimum_score") is not None else -1
                 ),
@@ -947,6 +958,8 @@ def _api(payload: dict[str, Any], operation: str, settings: dict[str, Any]) -> d
                 limit=PERFORMER_HUNT_LIMIT,
                 include_tags=_string_list(args.get("include_tags")),
                 exclude_tags=_string_list(args.get("exclude_tags")),
+                studio_names=_string_list(args.get("studio_names")),
+                exclude_studio_names=_string_list(args.get("exclude_studio_names")),
             )
         if operation == "get_stashdb_performer_search":
             return ExpandService(connection, endpoint).stashdb_performer_search(
@@ -975,10 +988,12 @@ def _api(payload: dict[str, Any], operation: str, settings: dict[str, Any]) -> d
                 exclude_tags=_string_list(args.get("exclude_tags")),
                 performer_names=_string_list(args.get("performer_names")),
                 studio_names=_string_list(args.get("studio_names")),
+                exclude_studio_names=_string_list(args.get("exclude_studio_names")),
                 favorite_only=bool(args.get("favorite_only", False)),
                 include_owned=bool(args.get("include_owned", False)),
                 hide_phash_matches=bool(args.get("hide_phash_matches", True)),
                 hide_dismissed=bool(args.get("hide_dismissed", True)),
+                hide_whisparr=bool(args.get("hide_whisparr", True)),
                 minimum_similarity=(
                     float(args["minimum_similarity"])
                     if args.get("minimum_similarity") is not None
@@ -1062,19 +1077,45 @@ def _api(payload: dict[str, Any], operation: str, settings: dict[str, Any]) -> d
             key = str(settings.get("whisparrApiKey") or "").strip()
             root = str(settings.get("whisparrRootFolder") or "").strip()
             profile = int(settings.get("whisparrQualityProfileId") or 0)
+            # With the rolling search on, the daemon searches sent scenes a few
+            # at a time instead of one search per send.
+            config = api.config()["config"]
+            rotation = isinstance(config, dict) and bool(config.get("whisparr_sweep_enabled"))
             result = WhisparrClient(url, key).send_scene(
                 external_id,
                 str(payload_json.get("title") or "Added by Stash Curator"),
                 root,
                 profile,
-                search=bool(settings.get("whisparrSearchImmediately", True)),
+                monitor=bool(settings.get("whisparrMonitor", True)),
+                search=not rotation and bool(settings.get("whisparrSearchImmediately", True)),
             )
+            sent_at = time.time_ns() // 1_000_000
             with transaction(connection):
                 connection.execute(
                     "INSERT OR IGNORE INTO external_whisparr_sent"
                     "(endpoint, external_id, sent_at_ms) VALUES (?, ?, ?)",
-                    (STASHDB.casefold(), external_id, time.time_ns() // 1_000_000),
+                    (STASHDB.casefold(), external_id, sent_at),
                 )
+                whisparr_id = result.get("id")
+                if (
+                    rotation
+                    and isinstance(whisparr_id, int)
+                    and not isinstance(whisparr_id, bool)
+                    and whisparr_id > 0
+                ):
+                    connection.execute(
+                        """
+                        INSERT INTO whisparr_search
+                        (external_id, whisparr_id, added_at_ms, attempts, last_searched_at_ms,
+                         next_due_at_ms, state, updated_at_ms)
+                        VALUES (?, ?, ?, 0, NULL, ?, 'active', ?)
+                        ON CONFLICT(external_id) DO UPDATE SET whisparr_id=excluded.whisparr_id,
+                        added_at_ms=excluded.added_at_ms, attempts=0, last_searched_at_ms=NULL,
+                        next_due_at_ms=excluded.next_due_at_ms, state='active',
+                        updated_at_ms=excluded.updated_at_ms
+                        """,
+                        (external_id, whisparr_id, sent_at, sent_at, sent_at),
+                    )
             return result
         if operation == "submit_feedback":
             entries = args.get("entries")
@@ -1335,6 +1376,7 @@ def _api(payload: dict[str, Any], operation: str, settings: dict[str, Any]) -> d
                 exclude_tags=_string_list(args.get("exclude_tags")),
                 performer_ids=_string_list(args.get("performer_ids")),
                 studio_ids=_string_list(args.get("studio_ids")),
+                exclude_studio_ids=_string_list(args.get("exclude_studio_ids")),
                 favorite_only=bool(args.get("favorite_only", False)),
                 minimum_similarity=(
                     float(args["minimum_similarity"])
@@ -1660,9 +1702,10 @@ def _diagnostics(connection: Any) -> dict[str, object]:
         "curator_version": __version__,
         "api_schema_version": SCHEMA_VERSION,
         "migration": {
-            "current_version": migration.current_version,
+            "current_version": migration.schema_version,
             "latest_version": migration.latest_version,
             "pending_count": len(migration.pending_versions),
+            "newer_versions": len(migration.ahead_versions),
         },
         "readiness": {
             "sidecar": not migration.pending_versions,

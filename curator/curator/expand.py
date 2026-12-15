@@ -26,6 +26,7 @@ from curator.features.profiles import (
     similarity_penalty,
 )
 from curator.features.profiles import SimilarityResult as ProfileSimilarityResult
+from curator.features.tag_groups import tag_group_alias_keys
 from curator.graphql import GraphQLClient, GraphQLError
 from curator.model import ModelUpdateCoordinator, RecommendationModelStore
 from curator.model.builder import LINKED_PERFORMERS
@@ -56,7 +57,7 @@ EXPAND_WATERMARK_SLACK_MS = 3_600_000
 EXPAND_LOOKALIKE_TTL_MS = 7 * 24 * 3_600_000
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 PERFORMER_HUNT_LIMIT = 1_000
-EXTERNAL_DISMISSAL_KINDS = frozenset({"not_interested", "not_now"})
+EXTERNAL_DISMISSAL_KINDS = frozenset({"not_interested"})
 # A StashDB performer the user is not into counts in Find like a local
 # performer with this (negative) identity strength.
 DISLIKED_PERFORMER_STRENGTH = 0.5
@@ -684,6 +685,8 @@ class ExpandService:
         limit: int = PERFORMER_HUNT_LIMIT,
         include_tags: tuple[str, ...] = (),
         exclude_tags: tuple[str, ...] = (),
+        studio_names: tuple[str, ...] = (),
+        exclude_studio_names: tuple[str, ...] = (),
     ) -> dict[str, object]:
         local = self.connection.execute(
             "SELECT name FROM source_performer WHERE performer_id=?", (performer_id,)
@@ -768,6 +771,8 @@ class ExpandService:
                 scene["payload"],
                 include_tags,
                 exclude_tags,
+                studio_names=studio_names,
+                exclude_studio_names=exclude_studio_names,
                 include_groups=include_groups,
                 exclude_groups=exclude_groups,
                 blocked_groups=blocked_groups,
@@ -815,8 +820,10 @@ class ExpandService:
         studio_query: str = "",
         performer_names: tuple[str, ...] = (),
         studio_names: tuple[str, ...] = (),
+        exclude_studio_names: tuple[str, ...] = (),
         hide_phash_matches: bool = True,
         hide_dismissed: bool = True,
+        hide_whisparr: bool = False,
         minimum_score: float = -1.0,
         count: int = 50,
         links: dict[str, dict[str, str]] | None = None,
@@ -863,6 +870,8 @@ class ExpandService:
             (entity_type, self.stashbox_endpoint.rstrip("/"), self.stashbox_endpoint.rstrip("/")),
         ):
             if hide_dismissed and str(row["external_id"]) in dismissed:
+                continue
+            if hide_whisparr and str(row["external_id"]) in sent_to_whisparr:
                 continue
             payload = json.loads(row["payload_json"])
             score = float(row["score"])
@@ -913,6 +922,7 @@ class ExpandService:
                 include_groups,
                 exclude_groups,
                 blocked_groups=blocked_groups,
+                exclude_studio_names=exclude_studio_names,
             ):
                 continue
             rows.append(
@@ -966,6 +976,7 @@ class ExpandService:
         include_groups: tuple[frozenset[str], ...] = (),
         exclude_groups: tuple[frozenset[str], ...] = (),
         blocked_groups: tuple[frozenset[str], ...] = (),
+        exclude_studio_names: tuple[str, ...] = (),
     ) -> bool:
         tags = {str(item.get("name") or "").casefold() for item in payload.get("tags", [])}
         cast = {
@@ -979,6 +990,7 @@ class ExpandService:
             and not any(group & tags for group in exclude_groups)
             and (not performer_names or all(value.casefold() in cast for value in performer_names))
             and (not studio_names or studio in {value.casefold() for value in studio_names})
+            and studio not in {value.casefold() for value in exclude_studio_names}
             and (not performer_query or performer_query.casefold() in " ".join(cast))
             and (not studio_query or studio_query.casefold() in studio)
         )
@@ -1074,7 +1086,7 @@ class ExpandService:
             )
 
     def dismissed_scenes(self) -> dict[str, str]:
-        """External scenes hidden from Find, by kind: Not interested, or an unexpired Not now."""
+        """External scenes hidden from Find, by kind (only Not interested since migration 0056)."""
         return {
             str(row[0]): str(row[1])
             for row in self.connection.execute(
@@ -1209,11 +1221,7 @@ class ExpandService:
         endpoint = self.stashbox_endpoint.casefold()
         changed: list[str] = []
         now_ms = time.time_ns() // 1_000_000
-        expires_at_ms = (
-            now_ms + int(DEFAULT_CONFIG.model.not_now_days * 86_400_000)
-            if kind == "not_now"
-            else None
-        )
+        expires_at_ms = None  # Not interested never expires.
         with transaction(self.connection):
             for external_id in external_ids:
                 if kind is None:
@@ -1341,9 +1349,11 @@ class ExpandService:
         exclude_tags: tuple[str, ...] = (),
         performer_names: tuple[str, ...] = (),
         studio_names: tuple[str, ...] = (),
+        exclude_studio_names: tuple[str, ...] = (),
         favorite_only: bool = False,
         minimum_similarity: float = 0.15,
         hide_dismissed: bool = True,
+        hide_whisparr: bool = False,
     ) -> dict[str, object]:
         if not 0 <= minimum_similarity <= 1:
             raise ValueError("minimum_similarity must be between 0 and 1")
@@ -1410,6 +1420,8 @@ class ExpandService:
                     continue
                 if hide_dismissed and str(row["external_id"]) in dismissed:
                     continue
+                if hide_whisparr and str(row["external_id"]) in sent_to_whisparr:
+                    continue
                 adjusted = self._with_performer_dislike(
                     {"payload": json.loads(row["payload_json"]), "score": float(row["score"])},
                     disliked,
@@ -1428,6 +1440,7 @@ class ExpandService:
                     studio_names,
                     include_groups=include_groups,
                     exclude_groups=exclude_groups,
+                    exclude_studio_names=exclude_studio_names,
                 ):
                     continue
                 if favorite_only and not any(
@@ -1612,10 +1625,12 @@ class ExpandService:
         exclude_tags: tuple[str, ...] = (),
         performer_names: tuple[str, ...] = (),
         studio_names: tuple[str, ...] = (),
+        exclude_studio_names: tuple[str, ...] = (),
         favorite_only: bool = False,
         include_owned: bool = False,
         hide_phash_matches: bool = True,
         hide_dismissed: bool = True,
+        hide_whisparr: bool = False,
         minimum_similarity: float = 0.15,
     ) -> dict[str, object]:
         model_id = RecommendationModelStore(self.connection).current_model_id()
@@ -1761,9 +1776,11 @@ class ExpandService:
             exclude_tags=exclude_tags,
             performer_names=performer_names,
             studio_names=studio_names,
+            exclude_studio_names=exclude_studio_names,
             favorite_only=favorite_only,
             minimum_similarity=minimum_similarity,
             hide_dismissed=hide_dismissed,
+            hide_whisparr=hide_whisparr,
         )
         raw_items = result["items"]
         assert isinstance(raw_items, list)
@@ -2096,6 +2113,11 @@ class ExpandService:
             mappings[f"name:{str(row['tag_name']).casefold()}"].add(name)
             if local_id in external_ids:
                 mappings[f"id:{external_ids[local_id]}"].add(name)
+        # A grouped tag on an external scene counts as its group.
+        for canonical_key, member_key in tag_group_alias_keys(
+            self.connection, self.stashbox_endpoint
+        ):
+            mappings[member_key] |= mappings.get(canonical_key, set())
         parents: dict[str, set[str]] = defaultdict(set)
         for row in self.connection.execute("SELECT tag_id, parent_tag_id FROM tag_parent"):
             child = f"tag:{row['tag_id']}"
@@ -2499,7 +2521,7 @@ class ExpandService:
             JOIN source_tag t ON d.name='tag:' || t.tag_id
             LEFT JOIN source_tag_stash_id ids ON ids.tag_id=t.tag_id
               AND lower(rtrim(ids.endpoint, '/'))=lower(rtrim(?, '/'))
-            WHERE a.model_id=? AND d.feature_version=? AND d.family='content'
+            WHERE a.model_id=? AND d.feature_version=? AND d.family IN ('content', 'trait')
             """,
             (self.stashbox_endpoint, model_id, feature_version),
         ):
@@ -2507,6 +2529,12 @@ class ExpandService:
             tag_affinity[f"name:{str(row['name']).casefold()}"] = value
             if row["stash_id"]:
                 tag_affinity[f"id:{row['stash_id']}"] = value
+        # A grouped tag scores as its group.
+        for canonical_key, member_key in tag_group_alias_keys(
+            self.connection, self.stashbox_endpoint
+        ):
+            if canonical_key in tag_affinity:
+                tag_affinity.setdefault(member_key, tag_affinity[canonical_key])
         for row in self.connection.execute(
             """
             SELECT ids.stash_id, t.name, p.value

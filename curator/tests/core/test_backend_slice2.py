@@ -22,6 +22,7 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -372,6 +373,7 @@ class _StubWhisparr(BaseHTTPRequestHandler):
     movies: ClassVar[list[dict[str, object]]] = []
     # When set, POST /movie answers with this (status, body) instead of adding.
     add_rejection: ClassVar[tuple[int, object] | None] = None
+    posts: ClassVar[list[str]] = []
 
     def do_GET(self) -> None:
         if self.path.startswith("/api/v3/movie"):
@@ -387,11 +389,14 @@ class _StubWhisparr(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         length = int(self.headers.get("Content-Length") or 0)
         self.rfile.read(length)
+        self.posts.append(self.path)
         if "/api/v3/movie" in self.path and self.add_rejection is not None:
             self._respond(self.add_rejection[1], self.add_rejection[0])
             return
         if "/api/v3/movie" in self.path:
             data: object = {"id": 77, "title": "added"}
+        elif "/api/v3/tag" in self.path:
+            data = {"id": 4, "label": "curator"}
         elif "/api/v3/command" in self.path:
             data = {"id": 9, "name": "MoviesSearch"}
         else:
@@ -638,7 +643,10 @@ def assert_slice2_identical(
     """Run both backends on fresh sidecar copies (with the model's derived
     artifact directory) and assert byte-identical outputs once the
     run-varying timing fields are compared structurally."""
-    run_dir = same_path.parent / f"{same_path.stem}-backend-run"
+    # A fresh directory per call (both backends reuse it, so paths in the
+    # outputs match): a worker daemon an earlier test left running keeps its
+    # database path and must never find this test's copy there.
+    run_dir = Path(tempfile.mkdtemp(prefix=f"{same_path.stem}-run-", dir=same_path.parent))
     run_db = run_dir / same_path.name
     derived_src = same_path.parent / f"{same_path.stem}-derived"
     outputs: list = []
@@ -779,6 +787,55 @@ def test_get_performer_hunt_external_id_byte_identical(
 ) -> None:
     raw = payload("get_performer_hunt", expand_sidecar, stub_stash, performer_id="ext-p3")
     assert_slice2_identical(binary, PLUGIN_DIR, raw, expand_sidecar, stub_stash)
+
+
+def test_get_performer_hunt_studio_filter_byte_identical(
+    expand_sidecar: Path, binary: Path, stub_stash: str
+) -> None:
+    raw = payload(
+        "get_performer_hunt",
+        expand_sidecar,
+        stub_stash,
+        performer_id="ext-p3",
+        studio_names=["studio two"],
+    )
+    assert_slice2_identical(binary, PLUGIN_DIR, raw, expand_sidecar, stub_stash)
+    output = json.loads(run_backend_env(binary, PLUGIN_DIR, raw, stub_stash).stdout)["output"]
+    assert [item["id"] for item in output["items"]] == ["stashdb-scene-3"]
+
+
+def test_get_performer_hunt_excluded_studio_byte_identical(
+    expand_sidecar: Path, binary: Path, stub_stash: str
+) -> None:
+    raw = payload(
+        "get_performer_hunt",
+        expand_sidecar,
+        stub_stash,
+        performer_id="ext-p3",
+        exclude_studio_names=["Studio Two"],
+    )
+    assert_slice2_identical(binary, PLUGIN_DIR, raw, expand_sidecar, stub_stash)
+    output = json.loads(run_backend_env(binary, PLUGIN_DIR, raw, stub_stash).stdout)["output"]
+    assert [item["id"] for item in output["items"]] == ["stashdb-scene-4"]
+
+
+def test_get_expand_excluded_studio_byte_identical(
+    expand_sidecar: Path, binary: Path, stub_stash: str
+) -> None:
+    raw = payload(
+        "get_expand",
+        expand_sidecar,
+        stub_stash,
+        entity_type="scene",
+        page=1,
+        count=10,
+        minimum_score=-1,
+        exclude_studio_names=["studio one"],
+    )
+    assert_slice2_identical(binary, PLUGIN_DIR, raw, expand_sidecar, stub_stash)
+    output = json.loads(run_backend_env(binary, PLUGIN_DIR, raw, stub_stash).stdout)["output"]
+    studios = {item["payload"]["studio"]["name"] for item in output["items"]}
+    assert output["items"] and "Studio One" not in studios
 
 
 def test_get_performer_hunt_unlinked_byte_identical(
@@ -991,6 +1048,36 @@ def test_send_whisparr_already_exists_byte_identical(
         _StubExpand.plugin_settings = {}
 
 
+def test_send_whisparr_leaves_the_search_to_the_rotation(
+    tmp_path: Path, binary: Path, stub_stash: str, stub_whisparr: str
+) -> None:
+    """With the rolling search on, a send adds the scene and queues it, but
+    never fires its own search, even with "Search immediately" set."""
+    _StubWhisparr.movies = []
+    _StubExpand.plugin_settings = {
+        "whisparrUrl": stub_whisparr,
+        "whisparrApiKey": "test-key",
+        "whisparrSearchImmediately": True,
+    }
+    try:
+        for runner in (None, binary):
+            _StubWhisparr.posts.clear()
+            sidecar = tmp_path / f"{'go' if runner else 'py'}.sqlite3"
+            make_expand_sidecar(sidecar)
+            raw = payload("send_whisparr", sidecar, stub_stash, external_id="cand-2")
+            result = run_backend_env(runner, PLUGIN_DIR, raw, stub_stash)
+            assert result.returncode == 0, result.stdout + result.stderr
+            assert _StubWhisparr.posts == ["/api/v3/tag", "/api/v3/movie"]
+            with sqlite3.connect(sidecar) as connection:
+                searches = connection.execute(
+                    "SELECT external_id, whisparr_id, state FROM whisparr_search"
+                ).fetchall()
+            assert searches == [("cand-2", 77, "active")]
+    finally:
+        _StubWhisparr.posts.clear()
+        _StubExpand.plugin_settings = {}
+
+
 def test_send_whisparr_records_the_scene(
     tmp_path: Path, binary: Path, stub_stash: str, stub_whisparr: str
 ) -> None:
@@ -1009,6 +1096,11 @@ def test_send_whisparr_records_the_scene(
                     "SELECT endpoint, external_id FROM external_whisparr_sent"
                 ).fetchall()
             assert rows == [("https://stashdb.org/graphql", "cand-2")]
+            # The rolling search (on by default) takes over the scene's search.
+            searches = connection.execute(
+                "SELECT external_id, whisparr_id, attempts, state FROM whisparr_search"
+            ).fetchall()
+            assert searches == [("cand-2", 55, 0, "active")]
     finally:
         _StubWhisparr.movies = []
         _StubExpand.plugin_settings = {}

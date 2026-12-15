@@ -15,6 +15,7 @@ import (
 	"math"
 	"os"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -516,7 +517,7 @@ func (m *anchorMatcher) best(performer jVal, recorded jVal) (anchorMatch, bool) 
 // ── scene matching and diversity ──────────────────────────────────────────
 
 // expandSceneMatches mirrors ExpandService._scene_matches.
-func expandSceneMatches(payload jVal, includeTags, excludeTags, performerNames, studioNames []string,
+func expandSceneMatches(payload jVal, includeTags, excludeTags, performerNames, studioNames, excludeStudioNames []string,
 	performerQuery, studioQuery string, includeGroups, excludeGroups, blockedGroups []map[string]bool) bool {
 	tags := map[string]bool{}
 	for _, item := range payload.get("tags").arr {
@@ -549,6 +550,11 @@ func expandSceneMatches(payload jVal, includeTags, excludeTags, performerNames, 
 			wanted[strings.ToLower(value)] = true
 		}
 		if !wanted[studio] {
+			return false
+		}
+	}
+	for _, value := range excludeStudioNames {
+		if strings.ToLower(value) == studio {
 			return false
 		}
 	}
@@ -946,6 +952,18 @@ WHERE d.feature_version=? AND d.family='content'`, featureVersion)
 		mappings[nameKey] = append(mappings[nameKey], def.name)
 		if external, ok := externalIDs[def.localID]; ok {
 			mappings["id:"+external] = append(mappings["id:"+external], def.name)
+		}
+	}
+	// A grouped tag on an external scene counts as its group.
+	aliases, err := tagGroupAliasKeys(s.db, stashdbEndpoint)
+	if err != nil {
+		return nil, err
+	}
+	for _, pair := range aliases {
+		for _, name := range mappings[pair[0]] {
+			if !slices.Contains(mappings[pair[1]], name) {
+				mappings[pair[1]] = append(mappings[pair[1]], name)
+			}
 		}
 	}
 	parents := map[string][]string{}
@@ -1575,7 +1593,7 @@ SELECT p.performer_id, p.name, p.favorite,
     AS observed_appeal
 FROM source_performer p
 LEFT JOIN scene_performer sp USING(performer_id)
-LEFT JOIN source_scene s USING(scene_id)
+LEFT JOIN counted_scene_play s USING(scene_id)
 LEFT JOIN appeal a USING(scene_id)
 GROUP BY p.performer_id`, modelID)
 	if err != nil {
@@ -1682,7 +1700,7 @@ FROM feature_affinity a JOIN feature_definition d USING(feature_id)
 JOIN source_tag t ON d.name='tag:' || t.tag_id
 LEFT JOIN source_tag_stash_id ids ON ids.tag_id=t.tag_id
   AND lower(rtrim(ids.endpoint, '/'))=lower(rtrim(?, '/'))
-WHERE a.model_id=? AND d.feature_version=? AND d.family='content'`,
+WHERE a.model_id=? AND d.feature_version=? AND d.family IN ('content', 'trait')`,
 		stashdbEndpoint, modelID, featureVersion)
 	if err != nil {
 		return nil, nil, err
@@ -1704,6 +1722,18 @@ WHERE a.model_id=? AND d.feature_version=? AND d.family='content'`,
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return nil, nil, err
+	}
+	// A grouped tag scores as its group.
+	aliases, err := tagGroupAliasKeys(s.db, stashdbEndpoint)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, pair := range aliases {
+		if value, ok := tagAffinity[pair[0]]; ok {
+			if _, own := tagAffinity[pair[1]]; !own {
+				tagAffinity[pair[1]] = value
+			}
+		}
 	}
 	prefRows, err := s.db.Query(`
 SELECT ids.stash_id, COALESCE(t.name, '') AS name, p.value

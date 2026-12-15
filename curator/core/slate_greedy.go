@@ -216,7 +216,7 @@ func recommendGreedy(db dbx, modelID, lane string, count int64, diversityEnabled
 	// recommend()'s direct_plays query has no OBSERVED_PLAYBACK_SQL filter
 	// (unlike _direct_play_filters).
 	directPlays := make(map[string]int64)
-	rows, err := db.Query(`SELECT scene_id, max(ended_at_ms) AS last_played FROM play_session
+	rows, err := db.Query(`SELECT scene_id, max(ended_at_ms) AS last_played FROM counted_play_session
 WHERE provenance='direct_player' GROUP BY scene_id`)
 	if err != nil {
 		return builtSlate{}, err
@@ -596,7 +596,7 @@ func loadPreparedSlate(db dbx, modelID, lane string, count int64, diversityEnabl
 		args = append(args, id)
 	}
 	changed := make(map[string]bool)
-	rows, err := db.Query(`SELECT scene_id FROM play_session
+	rows, err := db.Query(`SELECT scene_id FROM counted_play_session
 WHERE ended_at_ms>=? AND scene_id IN (`+inClause(len(ids))+`)
 AND (provenance<>'direct_player' OR `+observedPlaybackSQL+`)`, args...)
 	if err != nil {
@@ -707,7 +707,7 @@ func loadCandidates(db dbx, modelID string, sourceLanes map[string]bool) ([]*gre
 		// has a classified model, so this is a defensive mirror.
 		return nil, fmt.Errorf("no lane classifications for model %s", modelID)
 	}
-	candidates, err = buildCandidates(db, modelID, classifications)
+	candidates, err = buildCandidates(db, modelID, classifications, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -934,7 +934,7 @@ ORDER BY lane_value DESC, scene_id`, args...)
 }
 
 // buildCandidates mirrors SlateBuilder._candidates.
-func buildCandidates(db dbx, modelID string, classifications []*greedyCandidate) ([]*greedyCandidate, error) {
+func buildCandidates(db dbx, modelID string, classifications []*greedyCandidate, content *publishContent) ([]*greedyCandidate, error) {
 	var featureVersion string
 	if err := db.QueryRow(`SELECT feature_version FROM model_version WHERE model_id=?`, modelID).Scan(&featureVersion); err != nil {
 		return nil, err
@@ -943,8 +943,12 @@ func buildCandidates(db dbx, modelID string, classifications []*greedyCandidate)
 	for _, c := range classifications {
 		sceneIDs[c.sceneID] = true
 	}
-	vectors, vectorOrder, err := sceneContentVectors(db, featureVersion, sceneIDs)
-	if err != nil {
+	var vectors map[string]map[string]float64
+	var vectorOrder map[string][]string
+	var err error
+	if content != nil {
+		vectors, vectorOrder = content.vectors(sceneIDs)
+	} else if vectors, vectorOrder, err = sceneContentVectors(db, featureVersion, sceneIDs); err != nil {
 		return nil, err
 	}
 	for _, c := range classifications {

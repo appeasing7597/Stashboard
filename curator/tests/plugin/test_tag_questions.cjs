@@ -10,6 +10,9 @@ function createRuntime() {
   let hooks = [], cursor = 0, pendingEffects = [];
   const React = {
     createElement: (type, props, ...children) => ({ type, props: { ...props, children: children.flat() } }),
+    // Contexts are read at their default value: no provider is rendered.
+    createContext: (value) => ({ value }),
+    useContext: (context) => context.value,
     useState(initial) {
       const index = cursor++;
       if (!(index in hooks)) hooks[index] = typeof initial === "function" ? initial() : initial;
@@ -61,6 +64,8 @@ function harness({ result, failure, storage, built = true, media = { description
     React: runtime.React,
     Button: "button",
     TagSentimentControl: "sentiment-control",
+    // Reduced motion swaps question cards at once, so the flow stays synchronous.
+    reducedMotion: () => true,
     Date,
     JSON,
     Set,
@@ -186,6 +191,37 @@ function createRuntimeFor(app) {
     assert.equal(examples[0].props.children[0].props.src, "/scene/s1/preview");
   }
 
+  // Clip size: Medium by default, remembered per browser, and a bad or
+  // blocked stored value falls back to Medium.
+  {
+    const clipGrid = (tree) => nodes(tree).find((node) => String(node.props?.className || "").includes("curator-tag-question-examples"));
+    const sizeButtons = (tree) => nodes(tree).filter((node) => node.type === "button" && node.props?.title?.endsWith(" clips"));
+    const item = { tag_id: "t3", examples: ["s1"] };
+    const store = new Map();
+    const app = harness({ result: { items: [] }, storage: store });
+    const runtime = createRuntimeFor(app);
+    runtime.render(() => app.context.TagQuestionMedia({ item }));
+    await settle();
+    let tree = runtime.render(() => app.context.TagQuestionMedia({ item }));
+    assert.match(clipGrid(tree).props.className, /\bcurator-tag-clips-medium\b/);
+    assert.deepEqual(sizeButtons(tree).map((button) => button.props["aria-pressed"]), [false, true, false]);
+    sizeButtons(tree).find((button) => button.props.title === "Large clips").props.onClick();
+    tree = runtime.render(() => app.context.TagQuestionMedia({ item }));
+    assert.match(clipGrid(tree).props.className, /\bcurator-tag-clips-large\b/);
+    assert.equal(store.get("stash-curator:tag-clip-size:v1"), "large");
+
+    const again = harness({ result: { items: [] }, storage: store });
+    const second = createRuntimeFor(again);
+    tree = second.render(() => again.context.TagQuestionMedia({ item }));
+    assert.match(clipGrid(tree).props.className, /\bcurator-tag-clips-large\b/);
+
+    for (const blocked of [new Map([["stash-curator:tag-clip-size:v1", "huge"]]), Object.assign(new Map(), { throws: true })]) {
+      const other = harness({ result: { items: [] }, storage: blocked });
+      tree = createRuntimeFor(other).render(() => other.context.TagQuestionMedia({ item }));
+      assert.match(clipGrid(tree).props.className, /\bcurator-tag-clips-medium\b/);
+    }
+  }
+
   // Loading asks for ten and excludes tags skipped in the last 30 days (not
   // older skips). There is no batch: the queue shows everything fetched.
   const now = Date.now();
@@ -267,7 +303,7 @@ function createRuntimeFor(app) {
   // shown yet with the new ranking, excluding everything already seen.
   const apply = nodes(tree).find((node) => node.type === "button" && text(node) === "Apply my answers now");
   const applied = apply.props.onClick();
-  assert.match(text(app.render()), /Rebuilding recommendations with your answers/);
+  assert.match(text(app.render()), /Updating your recommendations with your answers/);
   await applied;
   await settle();
   assert.equal(app.calls.applied, 1);
