@@ -102,6 +102,9 @@ DEFAULT_PLUGIN_CONFIG: dict[str, object] = {
     "prune_tag_name": "[Prune]",
     "ignored_tags": "",
     "new_arrivals_include_unorganized": False,
+    "min_video_height": 0,
+    "scene_hooks": False,
+    "scene_hook_threads": 2,
     "together_excluded_tags": [],
     "moods": [{"id": "together", "name": "Together", "excluded_tags": []}],
     "expand_horizon_days": 90,
@@ -120,6 +123,10 @@ DEFAULT_PLUGIN_CONFIG: dict[str, object] = {
     "schedule_backup_enabled": False,
     "schedule_backup_interval_hours": 24,
     "schedule_backup_at_hour": None,
+    "whisparr_sweep_enabled": True,
+    "whisparr_sweep_interval_minutes": 15,
+    "whisparr_sweep_batch_size": 3,
+    "whisparr_sweep_give_up_days": 60,
 }
 
 
@@ -215,6 +222,7 @@ class CuratorAPI:
         exclude_tags: tuple[str, ...] = (),
         performer_ids: tuple[str, ...] = (),
         studio_ids: tuple[str, ...] = (),
+        exclude_studio_ids: tuple[str, ...] = (),
         gender: str = "",
     ) -> dict[str, object]:
         if page < 1 or not 1 <= count <= 500:
@@ -262,7 +270,13 @@ class CuratorAPI:
         end = page * count
         builder = SlateBuilder(self.connection, diversity_enabled=bool(config["diversity_enabled"]))
         has_filters = bool(
-            together_mode or include_tags or exclude_tags or performer_ids or studio_ids or gender
+            together_mode
+            or include_tags
+            or exclude_tags
+            or performer_ids
+            or studio_ids
+            or exclude_studio_ids
+            or gender
         )
         # A filtered request always recomputes total from a full candidate
         # fetch, the same way an exploration request does, since the cached
@@ -303,6 +317,7 @@ class CuratorAPI:
             exclude_tags=exclude_tags,
             performer_ids=performer_ids,
             studio_ids=studio_ids,
+            exclude_studio_ids=exclude_studio_ids,
             gender=gender,
         )
         available = tuple(item for item in built.items if item.scene_id not in excluded)
@@ -777,6 +792,7 @@ class CuratorAPI:
         exclude_tags: tuple[str, ...] = (),
         performer_ids: tuple[str, ...] = (),
         studio_ids: tuple[str, ...] = (),
+        exclude_studio_ids: tuple[str, ...] = (),
         favorite_only: bool = False,
         minimum_similarity: float = 0.18,
         exclude_scene_ids: set[str] | None = None,
@@ -799,6 +815,7 @@ class CuratorAPI:
                 exclude_tags=exclude_tags,
                 performer_ids=performer_ids,
                 studio_ids=studio_ids,
+                exclude_studio_ids=exclude_studio_ids,
                 favorite_only=favorite_only,
                 minimum_similarity=minimum_similarity,
             )
@@ -953,8 +970,10 @@ class CuratorAPI:
         studio_query: str = "",
         performer_names: tuple[str, ...] = (),
         studio_names: tuple[str, ...] = (),
+        exclude_studio_names: tuple[str, ...] = (),
         hide_phash_matches: bool = True,
         hide_dismissed: bool = True,
+        hide_whisparr: bool = False,
         minimum_score: float = -1.0,
         count: int = 50,
         links: dict[str, dict[str, str]] | None = None,
@@ -972,8 +991,10 @@ class CuratorAPI:
             studio_query=studio_query,
             performer_names=performer_names,
             studio_names=studio_names,
+            exclude_studio_names=exclude_studio_names,
             hide_phash_matches=hide_phash_matches,
             hide_dismissed=hide_dismissed,
+            hide_whisparr=hide_whisparr,
             minimum_score=minimum_score,
             count=count,
             links=links,
@@ -1814,6 +1835,9 @@ class CuratorAPI:
             "recommendation_endless_scroll",
             "diversity_enabled",
             "new_arrivals_include_unorganized",
+            "min_video_height",
+            "scene_hooks",
+            "scene_hook_threads",
             "rotation_cooldown_days",
             "sync_page_size",
             "debounce_ms",
@@ -1838,6 +1862,10 @@ class CuratorAPI:
             "schedule_backup_enabled",
             "schedule_backup_interval_hours",
             "schedule_backup_at_hour",
+            "whisparr_sweep_enabled",
+            "whisparr_sweep_interval_minutes",
+            "whisparr_sweep_batch_size",
+            "whisparr_sweep_give_up_days",
         }
         unknown = set(values) - allowed
         if unknown:
@@ -1922,6 +1950,19 @@ class CuratorAPI:
         unorganized = values.get("new_arrivals_include_unorganized")
         if unorganized is not None and not isinstance(unorganized, bool):
             raise ValueError("new_arrivals_include_unorganized must be true or false")
+        min_height = values.get("min_video_height")
+        if min_height is not None and (
+            isinstance(min_height, bool) or min_height not in (0, 480, 720, 1080, 2160)
+        ):
+            raise ValueError("min_video_height must be 0, 480, 720, 1080 or 2160")
+        hooks = values.get("scene_hooks")
+        if hooks is not None and not isinstance(hooks, bool):
+            raise ValueError("scene_hooks must be true or false")
+        threads = values.get("scene_hook_threads")
+        if threads is not None and (
+            isinstance(threads, bool) or not isinstance(threads, int) or not 1 <= threads <= 8
+        ):
+            raise ValueError("scene_hook_threads must be a whole number from 1 to 8")
         for key in (
             "schedule_expand_refresh_at_hour",
             "schedule_sync_build_at_hour",
@@ -1930,6 +1971,28 @@ class CuratorAPI:
             value = values.get(key)
             if value is not None and (not isinstance(value, int) or not 0 <= value <= 23):
                 raise ValueError(f"{key} must be an integer from 0 to 23")
+        sweep_enabled = values.get("whisparr_sweep_enabled")
+        if sweep_enabled is not None and not isinstance(sweep_enabled, bool):
+            raise ValueError("whisparr_sweep_enabled must be true or false")
+        sweep_interval = values.get("whisparr_sweep_interval_minutes")
+        if sweep_interval is not None and (
+            isinstance(sweep_interval, bool)
+            or not isinstance(sweep_interval, (int, float))
+            or not 5 <= float(sweep_interval) <= 24 * 60
+        ):
+            raise ValueError("whisparr_sweep_interval_minutes must be between 5 and 1440")
+        sweep_batch = values.get("whisparr_sweep_batch_size")
+        if sweep_batch is not None and (
+            isinstance(sweep_batch, bool)
+            or not isinstance(sweep_batch, int)
+            or not 1 <= sweep_batch <= 50
+        ):
+            raise ValueError("whisparr_sweep_batch_size must be an integer from 1 to 50")
+        give_up = values.get("whisparr_sweep_give_up_days")
+        if give_up is not None and (
+            isinstance(give_up, bool) or not isinstance(give_up, int) or not 1 <= give_up <= 365
+        ):
+            raise ValueError("whisparr_sweep_give_up_days must be an integer from 1 to 365")
         for key in ("page_size", "sync_page_size"):
             value = values.get(key)
             if value is not None and (not isinstance(value, int) or not 1 <= value <= 500):

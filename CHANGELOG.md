@@ -1,5 +1,153 @@
 # Changelog
 
+## [0.69.0](https://github.com/mrx-31415/stash-curator/compare/v0.68.0...v0.69.0) (2026-12-15)
+
+
+### Features
+
+* add Fill the ladder to rank the whole library in matchups ([#552](https://github.com/mrx-31415/stash-curator/issues/552)) ([77763b8](https://github.com/mrx-31415/stash-curator/commit/77763b899d712d0d531ceb4c2a1328b701c7805e))
+* run scene hooks on Linux arm64 ([#550](https://github.com/mrx-31415/stash-curator/issues/550)) ([fdf3e68](https://github.com/mrx-31415/stash-curator/commit/fdf3e689efa4e8b35af98c362f2b69c5429db7ed))
+* run scene hooks on Windows and macOS ([#551](https://github.com/mrx-31415/stash-curator/issues/551)) ([09ad90b](https://github.com/mrx-31415/stash-curator/commit/09ad90b319772b62c9c7d7cd8276f6804400c76d))
+* write one-line scene hooks with a local model ([#548](https://github.com/mrx-31415/stash-curator/issues/548)) ([714bee9](https://github.com/mrx-31415/stash-curator/commit/714bee979af3fe7841025dd55a65dbbf0031af72))
+
+
+### Bug Fixes
+
+* keep the top pick label readable ([#554](https://github.com/mrx-31415/stash-curator/issues/554)) ([77085a3](https://github.com/mrx-31415/stash-curator/commit/77085a38de2e4808acc1ef61bb4cef218f0ed319))
+* place newcomers truthfully and fill one performer at a time ([#553](https://github.com/mrx-31415/stash-curator/issues/553)) ([a307066](https://github.com/mrx-31415/stash-curator/commit/a307066bc3b4f5a0d48bbe186838f7c994346371))
+
+## [0.68.0](https://github.com/mrx-31415/stash-curator/compare/v0.67.0...v0.68.0) (2026-12-14)
+
+
+### Features
+
+* add Manage → Tag kinds and move Same tags to Manage ([#541](https://github.com/mrx-31415/stash-curator/issues/541)) ([6038272](https://github.com/mrx-31415/stash-curator/commit/603827217f180af05b882abc383d75df1bb0a9ff))
+* decide what each tag means in one place, with user choices ([#538](https://github.com/mrx-31415/stash-curator/issues/538)) ([9817154](https://github.com/mrx-31415/stash-curator/commit/981715418256563bcf86b718f92375e202d5cf13))
+* keep a right guess on Tag kinds with one tap ([#544](https://github.com/mrx-31415/stash-curator/issues/544)) ([4ad3b67](https://github.com/mrx-31415/stash-curator/commit/4ad3b671d9d1a1127ac884f76109175f69354a59))
+* put the ladder's Stash ratings in reach and keep them in sync ([#547](https://github.com/mrx-31415/stash-curator/issues/547)) ([269303f](https://github.com/mrx-31415/stash-curator/commit/269303fe908cf37f94ba25053f46612051fb479b))
+* show how spread out performers are on the taste map ([#546](https://github.com/mrx-31415/stash-curator/issues/546)) ([db6410e](https://github.com/mrx-31415/stash-curator/commit/db6410e18b812a872dd9c399b601502e9003e321))
+
+
+### Bug Fixes
+
+* keep taste map island names from repeating a word ([#540](https://github.com/mrx-31415/stash-curator/issues/540)) ([283b194](https://github.com/mrx-31415/stash-curator/commit/283b1942b44c949f20df1f6b2108aaeab67b2c76))
+* keep the Tag kinds page from hanging once a tag has a choice ([#542](https://github.com/mrx-31415/stash-curator/issues/542)) ([c4226ce](https://github.com/mrx-31415/stash-curator/commit/c4226ce57013aa9f401138a41a45de03ebf82ce5))
+* make taste map islands themes, not studio piles, and leave fewer scenes at sea ([#545](https://github.com/mrx-31415/stash-curator/issues/545)) ([bdbcc19](https://github.com/mrx-31415/stash-curator/commit/bdbcc19b73a8bd55ae18805617976e4e9f50504c))
+* show what really sets a taste map island apart ([#543](https://github.com/mrx-31415/stash-curator/issues/543)) ([3affcf7](https://github.com/mrx-31415/stash-curator/commit/3affcf7b16912d79acfa6590359cd47bac716ff9))
+
+## [0.67.0](https://github.com/mrx-31415/stash-curator/compare/v0.66.0...v0.67.0) (2026-12-12)
+
+
+### Features
+
+* add studio matchups ([#534](https://github.com/mrx-31415/stash-curator/issues/534)) ([2c4f67f](https://github.com/mrx-31415/stash-curator/commit/2c4f67fb251a604967680772c4707206468f76ee))
+* add the performer map and map search ([#536](https://github.com/mrx-31415/stash-curator/issues/536)) ([9e49d22](https://github.com/mrx-31415/stash-curator/commit/9e49d221f527f9ec6bfd27cb0142d60bf7a98b17))
+* add the taste map to Insights ([#535](https://github.com/mrx-31415/stash-curator/issues/535)) ([5cb2395](https://github.com/mrx-31415/stash-curator/commit/5cb2395a08cbf9983de84b4c8c63e193e28b6bd4))
+* preview scenes and performers on the maps ([#537](https://github.com/mrx-31415/stash-curator/issues/537)) ([62d2487](https://github.com/mrx-31415/stash-curator/commit/62d2487bab07fd799af466113495319fa98e1376))
+
+
+### Bug Fixes
+
+* score scenes by the mean of liked performers, not the best one ([#508](https://github.com/mrx-31415/stash-curator/issues/508)) ([3ea1981](https://github.com/mrx-31415/stash-curator/commit/3ea1981ea34b13baec0932abb0b3a01778b8bc69))
+
+## [0.66.0](https://github.com/mrx-31415/stash-curator/compare/v0.65.1...v0.66.0) (2026-12-09)
+
+
+### Features
+
+* faster quick rounds with prefetched pairs and clips, familiar performers and a Don't know key ([#531](https://github.com/mrx-31415/stash-curator/issues/531)) ([dca2c09](https://github.com/mrx-31415/stash-curator/commit/dca2c092137f51c399d90f97c86f623a583df5b5))
+* filter performer matchups by gender ([#532](https://github.com/mrx-31415/stash-curator/issues/532)) ([c147447](https://github.com/mrx-31415/stash-curator/commit/c1474477ef5c2f4941df02bccbdc382f66dbc04b))
+* quick rounds with points, combo tiers and high scores ([#530](https://github.com/mrx-31415/stash-curator/issues/530)) ([88a528e](https://github.com/mrx-31415/stash-curator/commit/88a528e6c2ca224236ab16c781873c7569d3ed66))
+* rivalries mode for rematches of close records ([#528](https://github.com/mrx-31415/stash-curator/issues/528)) ([17e0aa9](https://github.com/mrx-31415/stash-curator/commit/17e0aa9cbdd4f0aff4b6fbfba762b194fbdb11f1))
+
+## [0.65.1](https://github.com/mrx-31415/stash-curator/compare/v0.65.0...v0.65.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* style the rating write preview and label the crown search ([#526](https://github.com/mrx-31415/stash-curator/issues/526)) ([6ee5f92](https://github.com/mrx-31415/stash-curator/commit/6ee5f9276f33f9d438beede1bc54fcb31029e0de))
+
+## [0.65.0](https://github.com/mrx-31415/stash-curator/compare/v0.64.0...v0.65.0) (2026-12-08)
+
+
+### Features
+
+* ladder tabs, Climb, related tag pairs by default and keys for everything ([#525](https://github.com/mrx-31415/stash-curator/issues/525)) ([7211ee4](https://github.com/mrx-31415/stash-curator/commit/7211ee45cd4f0d51ca56bcb3e621cbf1216e91a1))
+* matchup modes with setup, Hold the crown, New faces and a Who filter ([#523](https://github.com/mrx-31415/stash-curator/issues/523)) ([f811f6b](https://github.com/mrx-31415/stash-curator/commit/f811f6b83555029c89b6d2082254204b5a09023e))
+* place a performer with a short climbing run of matchups ([#521](https://github.com/mrx-31415/stash-curator/issues/521)) ([c57403e](https://github.com/mrx-31415/stash-curator/commit/c57403ead52b7e70ea2ceaa91425c148d7973393))
+* tournaments, related tag pairs, mode shortcuts and a ladder page that can write Stash ratings ([#524](https://github.com/mrx-31415/stash-curator/issues/524)) ([69c7416](https://github.com/mrx-31415/stash-curator/commit/69c7416d5b92e5fbfc1aa78e9962a0892e9b3ca6))
+
+## [0.64.0](https://github.com/mrx-31415/stash-curator/compare/v0.63.0...v0.64.0) (2026-12-07)
+
+
+### Features
+
+* show performers alone first in matchups and link tags into Tag matchups ([#519](https://github.com/mrx-31415/stash-curator/issues/519)) ([dcd0e1e](https://github.com/mrx-31415/stash-curator/commit/dcd0e1eed7c36558e72929398e12e13df3f3299b))
+
+## [0.63.0](https://github.com/mrx-31415/stash-curator/compare/v0.62.0...v0.63.0) (2026-12-06)
+
+
+### Features
+
+* score performer traits, add Same tags groups and Tag matchups ([#517](https://github.com/mrx-31415/stash-curator/issues/517)) ([c1dbb47](https://github.com/mrx-31415/stash-curator/commit/c1dbb47ffb4eb53a95b2968997b378e9e5e5bb00))
+
+
+### Documentation
+
+* make the site and README about Curator now that Auto Seek has its own home ([#515](https://github.com/mrx-31415/stash-curator/issues/515)) ([d7b3b58](https://github.com/mrx-31415/stash-curator/commit/d7b3b587b8007159353d85c84b2453d20094a03c))
+
+## [0.62.0](https://github.com/mrx-31415/stash-curator/compare/v0.61.0...v0.62.0) (2026-12-05)
+
+
+### Features
+
+* add Performer matchups to Curate ([#513](https://github.com/mrx-31415/stash-curator/issues/513)) ([09e33e9](https://github.com/mrx-31415/stash-curator/commit/09e33e9eb1d4f9f1568563ac597fd39c54b15243))
+* hide Find dismissals for good and drop Not now from Find ([#512](https://github.com/mrx-31415/stash-curator/issues/512)) ([82b33af](https://github.com/mrx-31415/stash-curator/commit/82b33af70170351ebceb69aac0520841256d179c))
+
+
+### Bug Fixes
+
+* keep working when a newer Curator has migrated the database ([#509](https://github.com/mrx-31415/stash-curator/issues/509)) ([65aab6c](https://github.com/mrx-31415/stash-curator/commit/65aab6cde29856f23b3d012af72c8ee3e865f063))
+
+
+### Performance Improvements
+
+* reuse in-memory content features when publishing a model ([#511](https://github.com/mrx-31415/stash-curator/issues/511)) ([216a644](https://github.com/mrx-31415/stash-curator/commit/216a6449b2603c58cec63239d884befdae4653da))
+
+## [0.61.0](https://github.com/mrx-31415/stash-curator/compare/v0.60.0...v0.61.0) (2026-12-02)
+
+
+### Features
+
+* add a minimum recommended resolution and larger tag-question clips ([#506](https://github.com/mrx-31415/stash-curator/issues/506)) ([687ff16](https://github.com/mrx-31415/stash-curator/commit/687ff16d70860a51b2a05fbad7503924dd7aef55))
+
+## [0.60.0](https://github.com/mrx-31415/stash-curator/compare/v0.59.0...v0.60.0) (2026-12-02)
+
+
+### Features
+
+* add Manage → Viewing history with reversible count / don't count ([#502](https://github.com/mrx-31415/stash-curator/issues/502)) ([297259c](https://github.com/mrx-31415/stash-curator/commit/297259c3db68dd41304759fe38b3625a9b5ca1ce))
+* **chat:** selectable voices for Curator's comments ([#489](https://github.com/mrx-31415/stash-curator/issues/489)) ([f617fab](https://github.com/mrx-31415/stash-curator/commit/f617fab993049b414e86d1b3f91d242f6d1bfc76))
+* compact For You header and Gallery cards with motion ([#504](https://github.com/mrx-31415/stash-curator/issues/504)) ([08edef6](https://github.com/mrx-31415/stash-curator/commit/08edef601de4cb2fa1512ca80909e1f6125180d7))
+* **find:** hide scenes already sent to Whisparr ([#487](https://github.com/mrx-31415/stash-curator/issues/487)) ([003d594](https://github.com/mrx-31415/stash-curator/commit/003d594dea594bdd80db0ff3c25af135880ebdd9))
+* include or exclude studios and tags from one filter box ([#485](https://github.com/mrx-31415/stash-curator/issues/485)) ([814a2d6](https://github.com/mrx-31415/stash-curator/commit/814a2d68abc9f4f2fbc64c29be012e4a23dbe7ed))
+* make Curator feel livelier with motion, undo, recaps and a monthly rewind ([#503](https://github.com/mrx-31415/stash-curator/issues/503)) ([22cc992](https://github.com/mrx-31415/stash-curator/commit/22cc99291946473fb031a37cd32d2d276933db27))
+* search for sent Whisparr scenes on a paced rolling schedule ([#491](https://github.com/mrx-31415/stash-curator/issues/491)) ([4d84a76](https://github.com/mrx-31415/stash-curator/commit/4d84a76427579bd6e58afdcac536f6d5a666faa9))
+* send Whisparr scenes monitored and tagged curator ([#490](https://github.com/mrx-31415/stash-curator/issues/490)) ([1e3c188](https://github.com/mrx-31415/stash-curator/commit/1e3c18838d73e36289a8614bf279017373ee7977))
+
+
+### Documentation
+
+* move the Auto Seek pages to the Auto Seek repository ([#505](https://github.com/mrx-31415/stash-curator/issues/505)) ([9a1ccfb](https://github.com/mrx-31415/stash-curator/commit/9a1ccfb43e2c7f0859a2d718d0cc67424536575f))
+* show Auto Seek's act timeline and start choice ([#488](https://github.com/mrx-31415/stash-curator/issues/488)) ([d06786a](https://github.com/mrx-31415/stash-curator/commit/d06786ae8c89ad01bbf2d505f4d7826049e31bf1))
+
+## [0.59.0](https://github.com/mrx-31415/stash-curator/compare/v0.58.1...v0.59.0) (2026-11-14)
+
+
+### Features
+
+* add a Whisparr overview to Find for missing scenes ([#483](https://github.com/mrx-31415/stash-curator/issues/483)) ([629efd9](https://github.com/mrx-31415/stash-curator/commit/629efd966be731e8a2e4c66e65b69c4e2ae2ace2))
+
 ## [0.58.1](https://github.com/mrx-31415/stash-curator/compare/v0.58.0...v0.58.1) (2026-11-09)
 
 

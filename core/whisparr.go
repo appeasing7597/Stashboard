@@ -40,13 +40,32 @@ func whisparrRequest(method, baseURL string, headers map[string]string, path str
 		return jvNull(), fmt.Errorf("Whisparr request failed: %v", err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return jvNull(), errors.New(whisparrRejection(resp.StatusCode, raw))
+		return jvNull(), whisparrHTTPError{status: resp.StatusCode, message: whisparrRejection(resp.StatusCode, raw)}
+	}
+	// Bulk editor deletes answer 200 with no body.
+	if len(strings.TrimSpace(string(raw))) == 0 {
+		return jvNull(), nil
 	}
 	parsed, err := parseJSON(raw)
 	if err != nil {
 		return jvNull(), errors.New("Whisparr returned invalid JSON")
 	}
 	return parsed, nil
+}
+
+// whisparrHTTPError is a non-2xx Whisparr reply; its text is whisparrRejection's.
+type whisparrHTTPError struct {
+	status  int
+	message string
+}
+
+func (e whisparrHTTPError) Error() string { return e.message }
+
+// whisparrNotFound reports a 404: the endpoint does not exist in this
+// Whisparr version.
+func whisparrNotFound(err error) bool {
+	var httpErr whisparrHTTPError
+	return errors.As(err, &httpErr) && httpErr.status == http.StatusNotFound
 }
 
 // whisparrRejection mirrors whisparr._rejection: describe a non-2xx reply with
@@ -79,10 +98,48 @@ func whisparrRejection(status int, raw []byte) string {
 	return text
 }
 
+// whisparrCuratorTag labels every scene Curator adds, so they can be told
+// apart from scenes added in Whisparr itself.
+const whisparrCuratorTag = "curator"
+
+// whisparrCuratorTagID mirrors WhisparrClient._curator_tag_id: find the
+// curator tag (Whisparr compares labels case-insensitively), else create it.
+func whisparrCuratorTagID(baseURL string, headers map[string]string) (jVal, error) {
+	tags, err := whisparrRequest("GET", baseURL, headers, "/tag", jvNull())
+	if err != nil {
+		return jvNull(), err
+	}
+	var tag jVal = jvNull()
+	if tags.kind == jArr {
+		for _, item := range tags.arr {
+			if item.kind == jObj && strings.EqualFold(strings.TrimSpace(pythonStrOrEmpty(item.get("label"))), whisparrCuratorTag) {
+				tag = item
+				break
+			}
+		}
+	}
+	if tag.kind == jNull {
+		if tag, err = whisparrRequest("POST", baseURL, headers, "/tag",
+			jvObj(jvKey("label", jvStr(whisparrCuratorTag)))); err != nil {
+			return jvNull(), err
+		}
+	}
+	tagID := jvNull()
+	if tag.kind == jObj {
+		tagID = tag.get("id")
+	}
+	if id, err := strconv.ParseInt(tagID.num, 10, 64); tagID.kind != jNum || err != nil || id < 1 {
+		return jvNull(), errors.New("Whisparr did not return the curator tag")
+	}
+	return tagID, nil
+}
+
 // sendWhisparrScene mirrors WhisparrClient.send_scene for the send_whisparr
 // operation: find the movie by stashId, else pick a root folder and quality
-// profile, add the movie, and optionally trigger the search command.
-func sendWhisparrScene(baseURL, apiKey, stashdbID, title, rootFolder string, qualityProfileID int64, search bool) (jVal, error) {
+// profile, add the movie with the curator tag (monitored when asked, so
+// Whisparr's RSS sync grabs a later release), and optionally trigger the
+// search command.
+func sendWhisparrScene(baseURL, apiKey, stashdbID, title, rootFolder string, qualityProfileID int64, monitor, search bool) (jVal, error) {
 	if strings.TrimSpace(baseURL) == "" || strings.TrimSpace(apiKey) == "" {
 		return jvNull(), errors.New("Whisparr URL and API key are required")
 	}
@@ -153,15 +210,24 @@ func sendWhisparrScene(baseURL, apiKey, stashdbID, title, rootFolder string, qua
 	if title == "" {
 		title = "Added by Stash Curator"
 	}
+	tagID, err := whisparrCuratorTagID(baseURL, headers)
+	if err != nil {
+		return jvNull(), err
+	}
+	monitorOption := "none"
+	if monitor {
+		monitorOption = "movieOnly"
+	}
 	created, err := whisparrRequest("POST", baseURL, headers, "/movie", jvObj(
 		jvKey("foreignId", jvStr(stashdbID)),
 		jvKey("stashId", jvStr(stashdbID)),
 		jvKey("title", jvStr(title)),
 		jvKey("rootFolderPath", jvStr(rootFolder)),
 		jvKey("qualityProfileId", jvInt(qualityProfileID)),
-		jvKey("monitored", jvBool(false)),
+		jvKey("monitored", jvBool(monitor)),
+		jvKey("tags", jvArr(tagID)),
 		jvKey("addOptions", jvObj(
-			jvKey("monitor", jvStr("none")),
+			jvKey("monitor", jvStr(monitorOption)),
 			jvKey("searchForMovie", jvBool(false)),
 		)),
 	))
@@ -230,19 +296,34 @@ WHERE entity_type='scene' AND external_id=? LIMIT 1`,
 	key := strings.TrimSpace(pythonStrOrEmpty(settings.get("whisparrApiKey")))
 	root := strings.TrimSpace(pythonStrOrEmpty(settings.get("whisparrRootFolder")))
 	profile := pythonInt(settings.get("whisparrQualityProfileId"))
-	search := argsBool(settings, "whisparrSearchImmediately", true)
+	monitor := argsBool(settings, "whisparrMonitor", true)
+	// With the rolling search on, the daemon searches sent scenes a few at a
+	// time instead of one search per send.
+	cfg, err := sidecarConfig(db)
+	if err != nil {
+		return jvNull(), err
+	}
+	rotation := readWhisparrSweepConfig(cfg.get("config")).enabled
+	search := !rotation && argsBool(settings, "whisparrSearchImmediately", true)
 	title := pythonStrOrEmpty(scenePayload.get("title"))
 	if title == "" {
 		title = "Added by Stash Curator"
 	}
-	result, err := sendWhisparrScene(url, key, externalID, title, root, profile, search)
+	result, err := sendWhisparrScene(url, key, externalID, title, root, profile, monitor, search)
 	if err != nil {
 		return jvNull(), err
 	}
 	// Remember the send so Find can mark the scene and batch dismissals skip it.
+	sentAt := nowMs()
 	if err := execImmediate(db, `INSERT OR IGNORE INTO external_whisparr_sent(endpoint, external_id, sent_at_ms)
-VALUES (lower(?), ?, ?)`, stashdbEndpoint, externalID, nowMs()); err != nil {
+VALUES (lower(?), ?, ?)`, stashdbEndpoint, externalID, sentAt); err != nil {
 		return jvNull(), err
+	}
+	if whisparrID := pythonInt(result.get("id")); rotation && whisparrID > 0 {
+		if err := queueWhisparrSearch(db, externalID, whisparrID, sentAt); err != nil {
+			return jvNull(), err
+		}
+		ensureAutoWorker(pluginDir, payload, settings, db)
 	}
 	return result, nil
 }

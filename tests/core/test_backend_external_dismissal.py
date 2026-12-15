@@ -2,8 +2,9 @@
 
 update_external_dismissal and get_external_dismissals run through both
 backends; get_expand, get_performer_hunt and get_external_similar must drop
-dismissed scenes identically, and an expired Not now must reappear. Synthetic
-sidecars only.
+dismissed scenes identically, and an expired Not now (a row from before
+migration 0056; Find no longer writes them) must reappear. Synthetic sidecars
+only.
 """
 
 from __future__ import annotations
@@ -80,10 +81,11 @@ def _dismiss(sidecar: Path, rows: list[tuple[str, str, int, int | None]]) -> Non
 def test_update_external_dismissal_matches(binary: Path, stub_stash: str, sidecar: Path) -> None:
     for args in [
         {"external_id": "cand-1", "kind": "not_interested"},
+        # Not now is no longer a Find dismissal: both backends reject it.
         {"external_id": "cand-1", "kind": "not_now"},
         {"external_id": "cand-1", "kind": None},
         {"external_id": "cand-1", "kind": "never"},
-        {"external_id": "not-in-cache", "kind": "not_now"},
+        {"external_id": "not-in-cache", "kind": "not_interested"},
     ]:
         raw = payload("update_external_dismissal", sidecar, stub_stash, **args)
         assert_slice2_identical(binary, PLUGIN_DIR, raw, sidecar, stub_stash)
@@ -94,15 +96,20 @@ def test_dismissal_hides_scene_until_undone(binary: Path, stub_stash: str, sidec
     assert "cand-1" in before
     # The first query caches Expand's ordering; the dismissal must invalidate it.
     raw = payload(
-        "update_external_dismissal", sidecar, stub_stash, external_id="cand-1", kind="not_now"
+        "update_external_dismissal",
+        sidecar,
+        stub_stash,
+        external_id="cand-1",
+        kind="not_interested",
     )
-    assert _output(binary, raw, stub_stash)["kind"] == "not_now"
+    assert _output(binary, raw, stub_stash)["kind"] == "not_interested"
     assert _expand_ids(binary, sidecar, stub_stash) == [id for id in before if id != "cand-1"]
     with sqlite3.connect(sidecar) as connection:
         created, expires, stored = connection.execute(
             "SELECT created_at_ms, expires_at_ms, payload_json FROM external_dismissal"
         ).fetchone()
-    assert expires - created == 30 * DAY_MS
+    assert created > 0
+    assert expires is None, "Not interested never expires"
     assert json.loads(stored)["title"]
 
     history = _output(binary, payload("get_external_dismissals", sidecar, stub_stash), stub_stash)
@@ -124,13 +131,13 @@ def test_batch_dismissal_matches_and_skips_uncached(
     binary: Path, stub_stash: str, sidecar: Path
 ) -> None:
     for args in [
-        {"external_ids": ["cand-1", "not-in-cache", "cand-2"], "kind": "not_now"},
-        {"external_ids": ["cand-1"], "kind": "not_interested"},
+        {"external_ids": ["cand-1", "not-in-cache", "cand-2"], "kind": "not_interested"},
+        {"external_ids": ["cand-1"], "kind": "not_now"},
         {"external_ids": ["cand-1", "cand-2"], "kind": None},
-        {"external_ids": [], "kind": "not_now"},
+        {"external_ids": [], "kind": "not_interested"},
         {"external_ids": ["cand-1"], "kind": "never"},
-        {"external_ids": "cand-1", "kind": "not_now"},
-        {"external_ids": ["x"] * 501, "kind": "not_now"},
+        {"external_ids": "cand-1", "kind": "not_interested"},
+        {"external_ids": ["x"] * 501, "kind": "not_interested"},
     ]:
         raw = payload("update_external_dismissal", sidecar, stub_stash, **args)
         assert_slice2_identical(binary, PLUGIN_DIR, raw, sidecar, stub_stash)
@@ -142,12 +149,12 @@ def test_batch_dismissal_matches_and_skips_uncached(
         sidecar,
         stub_stash,
         external_ids=[*swept, "not-in-cache"],
-        kind="not_now",
+        kind="not_interested",
     )
     assert _output(binary, raw, stub_stash) == {
         "schema_version": 2,
         "external_ids": swept,
-        "kind": "not_now",
+        "kind": "not_interested",
     }
     assert set(_expand_ids(binary, sidecar, stub_stash)) == set(before) - set(swept)
     raw = payload("update_external_dismissal", sidecar, stub_stash, external_ids=swept)
@@ -158,8 +165,10 @@ def test_batch_dismissal_matches_and_skips_uncached(
 def test_find_items_mark_scenes_sent_to_whisparr(
     binary: Path, stub_stash: str, sidecar: Path
 ) -> None:
-    similar_args = {"entity_type": "scene", "entity_id": "recent-good"}
-    expand = payload("get_expand", sidecar, stub_stash, gender="", hide_phash_matches=False)
+    similar_args = {"entity_type": "scene", "entity_id": "recent-good", "hide_whisparr": False}
+    expand = payload(
+        "get_expand", sidecar, stub_stash, gender="", hide_phash_matches=False, hide_whisparr=False
+    )
     hunt = payload("get_performer_hunt", sidecar, stub_stash, performer_id="ext-p3")
     similar = payload("get_external_similar", sidecar, stub_stash, **similar_args)
     sent = {_output(binary, raw, stub_stash)["items"][0]["id"] for raw in (expand, hunt, similar)}
@@ -179,6 +188,45 @@ def test_find_items_mark_scenes_sent_to_whisparr(
         assert {item["id"] for item in items if item["in_whisparr"]} == sent & {
             item["id"] for item in items
         }
+
+
+def test_expand_and_similar_hide_scenes_sent_to_whisparr(
+    binary: Path, stub_stash: str, sidecar: Path
+) -> None:
+    similar_args = {"entity_type": "scene", "entity_id": "recent-good"}
+    expand = payload("get_expand", sidecar, stub_stash, gender="", hide_phash_matches=False)
+    similar = payload("get_external_similar", sidecar, stub_stash, **similar_args)
+    before = _output(binary, expand, stub_stash)
+    expand_ids = [item["id"] for item in before["items"]]
+    similar_ids = [item["id"] for item in _output(binary, similar, stub_stash)["items"]]
+    assert len(expand_ids) > 1 and before["total"] == len(expand_ids) and similar_ids
+    sent = {expand_ids[0], similar_ids[0]}
+    with sqlite3.connect(sidecar) as connection:
+        connection.executemany(
+            "INSERT INTO external_whisparr_sent(endpoint, external_id, sent_at_ms)"
+            " VALUES ('https://stashdb.org/graphql', ?, 1)",
+            [(id,) for id in sorted(sent)],
+        )
+    # Hidden by default, and the result cache notices the new send.
+    assert_slice2_identical(binary, PLUGIN_DIR, expand, sidecar, stub_stash)
+    assert_slice2_identical(
+        binary, PLUGIN_DIR, similar, sidecar, stub_stash, timing_fields=("timings_ms",)
+    )
+    expand_after = _output(binary, expand, stub_stash)
+    assert {item["id"] for item in expand_after["items"]} == set(expand_ids) - sent
+    assert expand_after["total"] == len(set(expand_ids) - sent)
+    similar_after = {item["id"] for item in _output(binary, similar, stub_stash)["items"]}
+    assert not similar_after & sent
+    # Turned off, they come back with their badge.
+    shown = payload(
+        "get_expand", sidecar, stub_stash, gender="", hide_phash_matches=False, hide_whisparr=False
+    )
+    assert_slice2_identical(binary, PLUGIN_DIR, shown, sidecar, stub_stash)
+    marked = {
+        item["id"]: item["in_whisparr"] for item in _output(binary, shown, stub_stash)["items"]
+    }
+    assert set(marked) == set(expand_ids)
+    assert {id for id, value in marked.items() if value} == sent & set(expand_ids)
 
 
 def test_find_views_skip_active_dismissals(binary: Path, stub_stash: str, sidecar: Path) -> None:

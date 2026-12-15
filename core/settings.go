@@ -26,6 +26,9 @@ var defaultPluginConfig = jvObj(
 	jvKey("prune_tag_name", jvStr("[Prune]")),
 	jvKey("ignored_tags", jvStr("")),
 	jvKey("new_arrivals_include_unorganized", jvBool(false)),
+	jvKey("min_video_height", jvInt(0)),
+	jvKey("scene_hooks", jvBool(false)),
+	jvKey("scene_hook_threads", jvInt(2)),
 	jvKey("together_excluded_tags", jvArr()),
 	jvKey("moods", jvArr(jvObj(jvKey("id", jvStr("together")), jvKey("name", jvStr("Together")), jvKey("excluded_tags", jvArr())))),
 	jvKey("expand_horizon_days", jvInt(90)),
@@ -44,6 +47,10 @@ var defaultPluginConfig = jvObj(
 	jvKey("schedule_backup_enabled", jvBool(false)),
 	jvKey("schedule_backup_interval_hours", jvInt(24)),
 	jvKey("schedule_backup_at_hour", jvNull()),
+	jvKey("whisparr_sweep_enabled", jvBool(true)),
+	jvKey("whisparr_sweep_interval_minutes", jvInt(15)),
+	jvKey("whisparr_sweep_batch_size", jvInt(3)),
+	jvKey("whisparr_sweep_give_up_days", jvInt(60)),
 )
 
 type settingConv int
@@ -72,6 +79,9 @@ var settingMapping = []struct {
 	{"pruneTagName", "prune_tag_name", convStr},
 	{"ignoredTags", "ignored_tags", convStr},
 	{"newArrivalsIncludeUnorganized", "new_arrivals_include_unorganized", convBool},
+	{"minVideoHeight", "min_video_height", convInt},
+	{"sceneHooks", "scene_hooks", convBool},
+	{"sceneHookThreads", "scene_hook_threads", convInt},
 	{"expandHorizonDays", "expand_horizon_days", convInt},
 	{"expandGender", "expand_gender", convStr},
 	{"expandWildcard", "expand_wildcard", convBool},
@@ -88,6 +98,10 @@ var settingMapping = []struct {
 	{"scheduleBackupEnabled", "schedule_backup_enabled", convBool},
 	{"scheduleBackupIntervalHours", "schedule_backup_interval_hours", convFloat},
 	{"scheduleBackupAtHour", "schedule_backup_at_hour", convInt},
+	{"whisparrSweepEnabled", "whisparr_sweep_enabled", convBool},
+	{"whisparrSweepIntervalMinutes", "whisparr_sweep_interval_minutes", convFloat},
+	{"whisparrSweepBatchSize", "whisparr_sweep_batch_size", convInt},
+	{"whisparrSweepGiveUpDays", "whisparr_sweep_give_up_days", convInt},
 }
 
 func convertSetting(v jVal, conv settingConv) (jVal, error) {
@@ -297,6 +311,23 @@ func validateConfig(values jVal) error {
 	if v := values.get("new_arrivals_include_unorganized"); v.kind != jNull && v.kind != jBool {
 		return fmt.Errorf("new_arrivals_include_unorganized must be true or false")
 	}
+	if v := values.get("scene_hooks"); v.kind != jNull && v.kind != jBool {
+		return fmt.Errorf("scene_hooks must be true or false")
+	}
+	if v := values.get("scene_hook_threads"); v.kind != jNull && (!isJSONInt(v) || pythonInt(v) < 1 || pythonInt(v) > 8) {
+		return fmt.Errorf("scene_hook_threads must be a whole number from 1 to 8")
+	}
+	if v := values.get("min_video_height"); v.kind != jNull {
+		valid := false
+		if isJSONInt(v) {
+			for _, choice := range minVideoHeightChoices {
+				valid = valid || pythonInt(v) == choice
+			}
+		}
+		if !valid {
+			return fmt.Errorf("min_video_height must be 0, 480, 720, 1080 or 2160")
+		}
+	}
 	for _, key := range []string{"schedule_expand_refresh_at_hour", "schedule_sync_build_at_hour", "schedule_backup_at_hour"} {
 		v := values.get(key)
 		if v.kind == jNull {
@@ -304,6 +335,24 @@ func validateConfig(values jVal) error {
 		}
 		if !isJSONInt(v) || pythonInt(v) < 0 || pythonInt(v) > 23 {
 			return fmt.Errorf("%s must be an integer from 0 to 23", key)
+		}
+	}
+	if v := values.get("whisparr_sweep_enabled"); v.kind != jNull && v.kind != jBool {
+		return fmt.Errorf("whisparr_sweep_enabled must be true or false")
+	}
+	if v := values.get("whisparr_sweep_interval_minutes"); v.kind != jNull {
+		if f, err := pythonFloat(v); v.kind != jNum || err != nil || f < 5 || f > 24*60 {
+			return fmt.Errorf("whisparr_sweep_interval_minutes must be between 5 and 1440")
+		}
+	}
+	if v := values.get("whisparr_sweep_batch_size"); v.kind != jNull {
+		if !isJSONInt(v) || pythonInt(v) < 1 || pythonInt(v) > 50 {
+			return fmt.Errorf("whisparr_sweep_batch_size must be an integer from 1 to 50")
+		}
+	}
+	if v := values.get("whisparr_sweep_give_up_days"); v.kind != jNull {
+		if !isJSONInt(v) || pythonInt(v) < 1 || pythonInt(v) > 365 {
+			return fmt.Errorf("whisparr_sweep_give_up_days must be an integer from 1 to 365")
 		}
 	}
 	for _, key := range []string{"page_size", "sync_page_size"} {

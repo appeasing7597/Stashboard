@@ -7,6 +7,7 @@ permalink: /privacy/
 
 Curator is local-first. A separate plugin-owned SQLite database stores the Stash
 metadata needed for recommendations, viewing and feedback events, tag preferences,
+performer matchup answers,
 scene reasons (Why these? answers), recommendation history, shortlists, StashDB
 scenes you hid from Find and why, StashDB performers you marked as not for you,
 model versions, and explanation evidence. A missing tag you name in Why these? is stored
@@ -31,7 +32,8 @@ layout, the list that **Customize** edits.
 
 StashDB discovery is optional and uses the StashDB connection and API key configured
 in Stash. Using external discovery or refreshing its cache sends read-only metadata
-searches for tags, performers, and scenes. Search seeds can reflect your preferences;
+searches for tags, performers, studios, and scenes; typing in a Studios or performer
+picker there sends that text as a name search. Search seeds can reflect your preferences;
 StashDB therefore sees which metadata is requested. Scoring happens locally. Viewing
 history, feedback, learned weights, local URLs, and the preference model are not
 uploaded to StashDB. Optional scheduled Expand refreshes contact StashDB without an
@@ -41,8 +43,28 @@ Whisparr is a separate optional integration and receives only an item you
 explicitly send with **Send to Whisparr**; it is never sent automatically.
 Curator records the StashDB ids of scenes it has sent, in the local database only,
 to mark them in Find.
-Sending a scene also requests a release search by default, controlled by the
+Sent scenes are monitored by default, so Whisparr downloads a release it finds later
+on its own; the **Monitor scenes sent to Whisparr** setting turns this off. With
+**Rolling Whisparr search** on (the default), the background worker later asks
+Whisparr to search for scenes you sent, a few at a time, until Whisparr has them or
+the give-up window ends; these requests carry only Whisparr's own ids for those
+scenes. With it off, sending a scene requests one release search, controlled by the
 **Search Whisparr immediately** setting.
+Opening **Find → Whisparr** reads Whisparr's scene list and download queue and
+compares them with your library inside Curator; nothing from your library is sent to
+Whisparr. Other searches, monitoring changes, and removals happen only when you
+choose them, and a removal never deletes files.
+
+## Scene hooks (optional)
+
+**Scene hooks** is off by default. Turned on, Curator downloads llama.cpp's server
+(13–26 MB: on Linux from Curator's GitHub releases, on Windows and macOS llama.cpp's
+own release archive) and the Llama 3.2 3B model (about 2 GB, from
+Hugging Face) once, both checked against pinned checksums, into a shared folder beside Stash's plugins. It runs them on this
+machine, on localhost only, to write a one-line hook from a scene's title and
+description. Nothing about your library, viewing or taste is sent anywhere; the
+download requests name only the files. Hooks are stored in Curator's database and
+removed with it.
 
 ## Retention and diagnostics
 
@@ -65,19 +87,30 @@ Databases, backups, and exported reports can reveal library titles, viewing hist
 and preferences. Treat them as private files. Before sharing diagnostic material,
 check it for personal data, server addresses, and credentials.
 
-## Pausing and forgetting viewing
+<a id="pausing-and-forgetting-viewing"></a>
 
-**Pause learning from viewing** (Settings → Plugins → Stash Curator) stops Curator
-learning from what you play while it is on: player sessions are not recorded, and
-plays from that time are left out when Curator rebuilds sessions from Stash's play
-history. Thumbs, tag answers and dismissals still count. To forget viewing after the
-fact, the `forget_viewing` operation (for example `{"hours": 48}`) removes the
-player sessions and their signals from that period and leaves its plays out of the
-history rebuild; the next model update no longer uses them. Stash's own play
-history is not changed.
+## Choosing which viewing counts
 
-**Incognito** is a separate plugin from the same plugin source that also leaves Stash's
-history alone. It adds a switch to Stash's navbar, beside Settings. While it is on,
+**Manage → Viewing history** lists every play Curator knows about: player sessions
+and Stash's play history, joined into one row per watch, newest first. Each row says
+whether it counts toward your recommendations. **Don't count** stops one play
+counting, and **Count** makes it count again. You can also select several plays, or
+choose a whole period (the last hour, today or the last 7 days). Curator deletes
+nothing: a choice only marks plays, so it can always be undone, and Stash's own play
+history is never changed. A choice for one play stands until you change that play,
+even inside a pause or a period choice. A play that does not count teaches Curator
+nothing: no signal, no performer or studio play count, no Expand seed, and its scene is
+treated as unwatched. Recommendations follow after the next model update.
+
+**Pause learning from viewing** (on that page, or Settings → Plugins → Stash Curator)
+marks every new play, on every device, as not counted while it is on. The plays are
+still recorded, so **Count them** on the Viewing history page counts a pause's plays
+later. Thumbs, tag answers and dismissals always count. The `forget_viewing`
+operation (for example `{"hours": 48}`) is the same as choosing a period: it marks
+the plays in it as not counted.
+
+**Incognito** is a separate plugin from the same plugin source for viewing you want no
+record of at all. It adds a switch to Stash's navbar, beside Settings. While it is on,
 this browser records no plays anywhere. Stash's player saves no resume point, play
 duration or play count. Curator records nothing it would learn from implicitly: no
 lane views, and no player session that was open while it was on, including a scene

@@ -120,6 +120,7 @@ TABS: list[tuple[str, list[str]]] = [
         ["Your taste", "Your taste summary needs play history", "no published model"],
     ),
     ("?view=hunt", ["Select a local performer linked to Stash-box"]),
+    ("?view=whisparr", ["Whisparr isn't set up"]),
     (
         "?view=feedback",
         [
@@ -145,6 +146,10 @@ TABS: list[tuple[str, list[str]]] = [
     (
         "?view=manage&section=prune",
         ["Prune", "Nothing in this view."],
+    ),
+    (
+        "?view=manage&section=viewing",
+        ["Learning from what you watch", "No plays recorded yet."],
     ),
     (
         "?view=manage&section=diagnostics",

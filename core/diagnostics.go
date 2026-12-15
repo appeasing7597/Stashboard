@@ -11,8 +11,8 @@ import (
 
 // diagnosticJobTypes mirrors backend.py's DIAGNOSTIC_JOB_TYPES.
 var diagnosticJobTypes = map[string]bool{
-	localMatchTask: true,
-	"sync-build":   true, "full-sync-build": true, "sync-plays": true,
+	localMatchTask: true, fileQualityTask: true, sceneHooksTask: true,
+	"sync-build": true, "full-sync-build": true, "sync-plays": true,
 	"build": true, "force-build": true, "update-model": true, "prepare": true,
 	"backup": true, "compact": true, "vacuum": true, "expand-refresh": true, "expand-rebuild": true,
 }
@@ -143,9 +143,10 @@ FROM curator_job ORDER BY started_at_ms DESC LIMIT 50`)
 		jvKey("curator_version", jvStr(coreVersion)),
 		jvKey("api_schema_version", jvInt(apiSchemaVersion)),
 		jvKey("migration", jvObj(
-			jvKey("current_version", jvInt(int64(migration.currentVersion))),
+			jvKey("current_version", jvInt(int64(migration.schemaVersion()))),
 			jvKey("latest_version", jvInt(int64(migration.latestVersion))),
 			jvKey("pending_count", jvInt(int64(len(migration.pending)))),
+			jvKey("newer_versions", jvInt(int64(len(migration.ahead)))),
 		)),
 		jvKey("readiness", jvObj(
 			jvKey("sidecar", jvBool(len(migration.pending) == 0)),

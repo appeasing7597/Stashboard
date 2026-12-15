@@ -115,6 +115,21 @@ Curator's **Manage → Settings**. Useful early choices are:
   Leave empty to write beside the sidecar. A network share is a fine place for
   backups — it is the *working* database that must stay local.
 - **Results per page:** defaults to 20 for recommendations, Similar, and Expand.
+- **Minimum recommended resolution:** Any by default. Choose 480p, 720p, 1080p or
+  4K to leave lower-resolution scenes out of recommendations, lanes and Similar. A
+  scene counts when any of its files reaches the resolution (the short side, so
+  portrait video counts too; letterboxed widescreen counts by its width). Setting
+  it starts a short **Read video resolutions** task; until it finishes, no scene
+  is hidden.
+- **Scene hooks:** off by default. Turned on, recommendation cards and the top pick
+  show a one-line hook, the scene's premise as a friend would sum it up, written
+  from the title and description by a small language model that runs on your
+  machine (Llama 3.2 3B; [built with Llama]({{ '/llama-notice/' | relative_url }})).
+  The first run downloads about 2 GB.
+  Hooks are written in the background, a few seconds each, for scenes in your lanes
+  and kept until a description changes; scenes without much of a description get
+  none. **Scene hook threads** (default 2) sets how much CPU the writer may use.
+  Works on Linux, Windows and macOS; slow on a Raspberry Pi.
 - **Disable recommendation variety:** leave unchecked to avoid repeating performers,
   studios, and similar content; check it for score-first ordering.
 - **Prune tag:** defaults to `[Prune]`.
@@ -155,7 +170,8 @@ FansDB's discovery queries have been checked live; JAVStash's schema is compatib
 but authenticated discovery results have not yet been verified.
 
 Whisparr v3 is also optional. Configure its URL and API key only if you want the
-explicit **Send to Whisparr** action on external scene cards. Curator sends an item
+explicit **Send to Whisparr** action on external scene cards and the **Find →
+Whisparr** overview of missing scenes. Curator sends an item
 only when the StashDB endpoint is selected; other endpoints disable this action.
 You must select the action explicitly. **Search Whisparr immediately** is enabled by
 default, so sending a scene also requests a release search. The URL must be
