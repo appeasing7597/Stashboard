@@ -1,6 +1,6 @@
 name: Stashboard
 description: A dashboard for Stash's front page — up next, your performers, the day's tag, trending on StashDB, new from your favourites — with Stash Curator's recommendations built in.
-version: 4.2.1
+version: 4.2.2
 url: https://github.com/appeasing7597/stashboard
 
 ui:

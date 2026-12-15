@@ -28,12 +28,10 @@
 }
 .stashboard-logo {
   display: inline-flex;
-  width: 1.9rem;
-  height: 1.9rem;
 }
 .stashboard-logo svg {
-  width: 100%;
-  height: 100%;
+  height: 2.3rem;
+  width: auto;
 }
 .stashboard-toolbar-actions {
   display: flex;

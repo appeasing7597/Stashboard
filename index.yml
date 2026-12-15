@@ -6,7 +6,7 @@
   name: Stashboard
   metadata:
     description: "A dashboard for Stash's front page — up next, your performers, the day's tag, trending on StashDB, new from your favourites — with Stash Curator's recommendations built in."
-  version: 4.2.1
-  date: 2026-12-15 10:55:13
-  path: https://github.com/appeasing7597/stashboard/releases/download/v4.2.1/stashboard-4.2.1.zip
-  sha256: 66b5a834bad816bc2a9091972d6587088ac14239f07d5def0fb8359b554e0bb2
+  version: 4.2.2
+  date: 2026-12-15 11:04:54
+  path: https://github.com/appeasing7597/stashboard/releases/download/v4.2.2/stashboard-4.2.2.zip
+  sha256: 992adff09964304a19c75980293115582551b2f45e6e573d8c5e5efacf92ee0b

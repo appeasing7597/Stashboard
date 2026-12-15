@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.2.2 — 2026-12-15
+
+### Changed
+
+- The dashboard header shows the full logo with the script wordmark.
+
 ## 4.2.1 — 2026-12-15
 
 ### Added
