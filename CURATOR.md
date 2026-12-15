@@ -2,9 +2,7 @@
 
 Stashboard includes [**Stash Curator**](https://github.com/mrx-31415/stash-curator) — local
 recommendations learned from your library and plays, and stash-box discovery — by its authors,
-under the AGPL-3.0-only. It comes from the fork
-[appeasing7597/stash-curator](https://github.com/appeasing7597/stash-curator) and lives, unchanged,
-in [`curator/`](curator/). Stashboard uses Curator's backend for its Curator modules (the
+under the AGPL-3.0-only. It lives, unchanged, in [`curator/`](curator/). Stashboard uses Curator's backend for its Curator modules (the
 spotlight's best bet, the top 5, Best bets, Revisit, …, the radar's Performer Hunt) and ships
 Curator's own pages and settings as they are, for now; they'll move into Stashboard's own UI
 step by step.
@@ -29,7 +27,7 @@ Nothing in `curator/` is edited by hand. Everything Stashboard does differently 
 Optional: Stashboard works with the Curator it has.
 
 ```sh
-scripts/update-curator.sh            # git subtree pull of the fork's main into curator/
+scripts/update-curator.sh            # git subtree pull of upstream's main into curator/
 node scripts/curator.js check        # do the patches still apply? is curator-core current?
 ```
 
@@ -41,4 +39,4 @@ node scripts/curator.js check        # do the patches still apply? is curator-co
   and Python 3.11+: `node scripts/curator.js build-core --upload`.
 - Then the usual: tests, a Stashboard release.
 
-To take over from upstream instead of the fork: `CURATOR_REPO=https://github.com/mrx-31415/stash-curator.git scripts/update-curator.sh`.
+Stashboard relies on its vendored copy in `curator/`; updates are optional and come from upstream. Override the source with `CURATOR_REPO=<url> scripts/update-curator.sh`.

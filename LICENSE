@@ -10,8 +10,7 @@ A PARTICULAR PURPOSE. See the license below for more details.
 
 Stashboard includes Stash Curator (the curator/ directory, and the Curator
 files in the plugin package) — https://github.com/mrx-31415/stash-curator,
-taken from the fork https://github.com/appeasing7597/stash-curator — copyright
-its authors, licensed under the same AGPL-3.0-only; see curator/LICENSE.
+copyright its authors, licensed under the same AGPL-3.0-only; see curator/LICENSE.
 
 Releases of Stashboard up to and including 2.0.0 were published under the
 PolyForm Noncommercial License 1.0.0 and remain available under it.

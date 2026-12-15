@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /*
  * Stash Curator inside Stashboard. curator/ is an unchanged copy of
- * https://github.com/appeasing7597/stash-curator (git subtree, see CURATOR.md);
+ * https://github.com/mrx-31415/stash-curator (git subtree, see CURATOR.md);
  * everything Stashboard does differently lives here and in curator-adapter/:
  *
  *   - patches.json: the few places that name Curator's plugin id
